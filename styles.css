@@ -308,3 +308,9 @@ input:focus,select:focus,textarea:focus{border-color:#6d28d9 !important;
 .bulk-student small{display:block;color:var(--muted,#667085);font-weight:600}
 .bulk-student input{width:90px;font-family:inherit;font-size:17px;text-align:center;padding:9px;
   border-radius:10px;border:1px solid var(--border);background:var(--input,#fff);color:inherit}
+
+.paste-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0}
+@media (max-width:700px){.paste-grid{grid-template-columns:1fr}}
+.paste-grid label{display:grid;gap:6px;font-weight:800}
+.paste-grid textarea{font-family:inherit;font-size:17px;padding:12px;border-radius:14px;
+  border:1px solid var(--border);background:var(--input,#fff);color:inherit}

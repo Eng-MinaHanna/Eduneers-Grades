@@ -250,6 +250,20 @@
               </select></label>
             <label>التاسك <select id="bulkTask"></select></label>
           </div>
+          <h3>الصق الأكواد والدرجات بالترتيب</h3>
+          <p class="hint">الأكواد بأي شكل وبأي ترتيب، سطر لكل طالب، والدرجات في الخانة التانية بنفس الترتيب سطر بسطر.</p>
+          <div class="paste-grid">
+            <label>الأكواد
+              <textarea id="pasteCodes" rows="8" placeholder="K2&#10;K10EDUR11&#10;22&#10;K5Ed"></textarea></label>
+            <label>الدرجات
+              <textarea id="pasteGrades" rows="8" placeholder="69&#10;66&#10;70&#10;50"></textarea></label>
+          </div>
+          <button id="pastePreviewBtn" class="btn" type="button">👀 معاينة الربط</button>
+          <button id="pasteSaveBtn" class="btn primary" type="button">💾 حفظ الدرجات الملصوقة</button>
+          <div id="pastePreview"></div>
+          <p id="pasteStatus" class="hint" hidden></p>
+          <hr>
+          <h3>أو عدّل من خانات الطلاب</h3>
           <div id="bulkGrid" class="bulk-student-grid"></div>
           <button id="bulkGridBtn" class="btn primary" type="button">💾 حفظ درجات كل الطلاب</button>
           <p id="bulkGridStatus" class="hint" hidden></p>

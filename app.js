@@ -803,6 +803,58 @@ if (typeof document !== 'undefined') {
       renderBulkGrid();
     } catch (e) { status.textContent = '❗ ' + e.message; }
   };
+  function parsePasted() {
+    const codesRaw = $('pasteCodes').value.split(/\n/).map((x) => x.trim()).filter(Boolean);
+    const gradesRaw = $('pasteGrades').value.split(/\n/).map((x) => x.trim()).filter(Boolean);
+    const rows = [];
+    codesRaw.forEach((raw, i) => {
+      const m = raw.toUpperCase().match(/^(?:[A-Z])?(\d+)(?:EDUR\d*)?$/) ||
+        raw.toUpperCase().match(/^(?:[A-Z])?(\d+)ED(?:UR\d*)?$/);
+      const number = m ? Number(m[1]) : null;
+      const student = number === null ? null
+        : students.find((st) => Number((st.code.match(/\d+/) || [])[0]) === number);
+      rows.push({ raw, number, student, grade: gradesRaw[i] });
+    });
+    return { rows, codesCount: codesRaw.length, gradesCount: gradesRaw.length };
+  }
+  function renderPastePreview() {
+    const { rows, codesCount, gradesCount } = parsePasted();
+    $('pastePreview').innerHTML =
+      (codesCount !== gradesCount
+        ? `<p class="error">❗ عدد الأكواد ${codesCount} وعدد الدرجات ${gradesCount}، لازم يبقوا قد بعض.</p>` : '') +
+      '<div class="details-wrap"><table class="details-table"><thead><tr><th>#</th><th>الكود الملصوق</th>' +
+      '<th>الطالب</th><th>الدرجة</th></tr></thead><tbody>' +
+      rows.map((r, i) => `<tr><td>${i + 1}</td><td>${r.raw}</td>` +
+        `<td>${r.student ? r.student.name + ' (' + r.student.code + ')' : '❗ مش معروف'}</td>` +
+        `<td>${r.grade ?? '❗ مفيش درجة'}</td></tr>`).join('') +
+      '</tbody></table></div>';
+    return rows;
+  }
+  $('pastePreviewBtn').onclick = renderPastePreview;
+  $('pasteSaveBtn').onclick = async () => {
+    const status = $('pasteStatus'); status.hidden = false;
+    const { rows, codesCount, gradesCount } = parsePasted();
+    renderPastePreview();
+    if (!rows.length) { status.textContent = '❗ الصق الأكواد والدرجات الأول.'; return; }
+    if (codesCount !== gradesCount) { status.textContent = '❗ عدد الأكواد والدرجات مش قد بعض.'; return; }
+    const unknown = rows.filter((r) => !r.student);
+    if (unknown.length) {
+      status.textContent = '❗ أكواد مش معروفة: ' + unknown.map((r) => r.raw).join('، ');
+      return;
+    }
+    const values = {};
+    rows.forEach((r) => { values[r.student.code] = Number(r.grade); });
+    status.textContent = '⏳ بنحفظ الدرجات الملصوقة…';
+    try {
+      const out = await backend('bulkSetValues', {
+        group: currentGroup.letter, task: Number($('bulkTask').value),
+        component: $('bulkComponent').value, values,
+      });
+      status.textContent = '✅ اتحفظت درجات ' + out.count + ' طالب بالترتيب اللي لصقته.';
+      await loadData();
+      renderBulkGrid();
+    } catch (e) { status.textContent = '❗ ' + e.message; }
+  };
   $('bulkSameToggle').onclick = () => {
     const box = $('bulkSameBox');
     box.hidden = !box.hidden;
