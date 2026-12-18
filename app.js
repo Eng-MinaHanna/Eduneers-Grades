@@ -678,16 +678,16 @@ if (typeof document !== 'undefined') {
       taskAvgs.push(vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null);
     }
     const pts = taskAvgs.map((avg, i) => avg === null ? null
-      : `${30 + i * (550 / 16)},${170 - Math.min(100, avg) * 1.5}`).filter(Boolean).join(' ');
+      : `${46 + i * (534 / 16)},${170 - Math.min(100, avg) * 1.5}`).filter(Boolean).join(' ');
     $('taskChart').innerHTML =
       `<svg viewBox="0 0 600 200" class="line-chart" dir="ltr">
          ${[0, 25, 50, 75, 100].map((v) =>
-           `<line x1="30" x2="580" y1="${170 - v * 1.5}" y2="${170 - v * 1.5}" stroke="var(--border)"/>
-            <text x="2" y="${174 - v * 1.5}" font-size="11" fill="var(--muted)">${v}</text>`).join('')}
+           `<line x1="46" x2="580" y1="${170 - v * 1.5}" y2="${170 - v * 1.5}" stroke="var(--border)"/>
+            <text x="38" y="${174 - v * 1.5}" font-size="11" text-anchor="end" fill="var(--muted)">${v}</text>`).join('')}
          <polyline points="${pts}" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linejoin="round"/>
          ${taskAvgs.map((avg, i) => avg === null ? '' :
-           `<circle cx="${30 + i * (550 / 16)}" cy="${170 - Math.min(100, avg) * 1.5}" r="3.5" fill="#0ea5a4"/>
-            <text x="${24 + i * (550 / 16)}" y="192" font-size="10" fill="var(--muted)">${i + 1}</text>`).join('')}
+           `<circle cx="${46 + i * (534 / 16)}" cy="${170 - Math.min(100, avg) * 1.5}" r="3.5" fill="#0ea5a4"/>
+            <text x="${46 + i * (534 / 16)}" y="192" font-size="10" text-anchor="middle" fill="var(--muted)">${i + 1}</text>`).join('')}
        </svg>
        <p class="hint center">رقم التاسك من 1 لـ 17</p>`;
 
@@ -698,6 +698,17 @@ if (typeof document !== 'undefined') {
       <div class="bar-row"><span>${label}</span>
         <div class="bar-track"><div class="bar-fill" style="width:${100 * n / maxReason}%"></div></div>
         <span>${n}</span></div>`).join('');
+
+    const medals = ['🥇', '🥈', '🥉'];
+    const distinguished = withAvg.slice().sort((a, b) => b.avg - a.avg).slice(0, 10);
+    $('topStudents').innerHTML = distinguished.map((x, i) => `
+      <div class="top-student ${i < 3 ? 'podium' : ''}">
+        <div class="top-student-rank">${medals[i] || (i + 1)}</div>
+        <div class="top-student-name">${x.student.name}</div>
+        <div class="code" dir="ltr">${x.student.code}</div>
+        <div class="top-student-avg">${x.avg.toFixed(1)}</div>
+        <div class="hint">حضور ${x.att === null ? '—' : Math.round(100 * x.att / 15) + '%'} · ${x.recorded}/17 تاسك</div>
+      </div>`).join('') || '<p class="hint">لسه مفيش درجات مرصودة.</p>';
 
     const flag = (on, text) => on ? `<span class="flag-on">${text}</span>` : '<span class="flag-off">—</span>';
     $('detailsTable').innerHTML =
@@ -732,6 +743,17 @@ if (typeof document !== 'undefined') {
   }
   function renderStudentFiles(files) {
     const mayEdit = canEdit();
+    const summary = $('linksSummary');
+    if (summary) {
+      summary.innerHTML =
+        `<div class="summary">
+           <div class="stat"><b>${files.length}</b><span>رابط فردي مسجل</span></div>
+           <div class="stat"><b>${students.length || '—'}</b><span>طالب في الجروب</span></div>
+           <div class="stat"><b>${currentGroup && currentGroup.syncUrl ? '⚡' : '⚠️'}</b>
+             <span>${currentGroup && currentGroup.syncUrl ? 'المزامنة مربوطة' : 'المزامنة مش مربوطة'}</span></div>
+           <div class="stat"><b>${currentGroup ? currentGroup.round : '—'}</b><span>راوند الجروب</span></div>
+         </div>`;
+    }
     $('studentFileForm').hidden = !mayEdit;
     $('studentFilesList').innerHTML = files.length ? files.map((f) => `
       <div class="student-file-row">

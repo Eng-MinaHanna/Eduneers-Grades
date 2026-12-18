@@ -66,6 +66,7 @@
     </div>
 
     <div id="linksPane" hidden>
+    <div class="links-layout">
     <div class="card">
       <div class="group-bar-head"><h2>ربط الشيت الجماعي والمزامنة</h2></div>
       <form id="sheetSetupForm" class="sheet-setup">
@@ -103,7 +104,22 @@
         <div id="studentFilesList" class="student-files-list"></div>
       </div>
     </div>
-
+    <aside class="side-col links-side">
+      <div class="card">
+        <h2 class="side-title">حالة الربط</h2>
+        <div id="linksSummary"></div>
+      </div>
+      <div class="card">
+        <h2 class="side-title">إزاي الربط بيشتغل؟</h2>
+        <ol class="help-steps">
+          <li>الشيت الجماعي هو الأصل، وكل الدرجات بتتكتب فيه.</li>
+          <li>سكربت المزامنة جوه الشيت الجماعي بينقل درجة كل طالب لملفه الفردي فورياً.</li>
+          <li>رابط المزامنة لازم يكون منشور <b>Execute as: Me</b> و<b>Access: Anyone</b> وبأحدث نسخة.</li>
+          <li>الملف الفردي الصح يظهر جنبه ✓، والغلط يظهر جنبه ❗ وسبب الغلط.</li>
+        </ol>
+      </div>
+    </aside>
+    </div>
     </div>
 
     <div id="gradesPane">
@@ -193,6 +209,10 @@
           <h2 class="dash-title">الخطر حسب السبب</h2>
           <div id="reasonChart"></div>
         </div>
+      </div>
+      <div class="card">
+        <h2 class="dash-title">🏆 المتميزين</h2>
+        <div id="topStudents" class="top-students"></div>
       </div>
       <div class="card dash-table-card">
         <h2 class="dash-title">تفاصيل أداء الطلاب</h2>

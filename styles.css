@@ -208,3 +208,18 @@ body.dark .risk-score{color:#a5b4fc}
   .grades-layout{grid-template-columns:1fr}
   .side-col{position:static}
 }
+.links-layout{display:grid;grid-template-columns:1fr 1.2fr 340px;gap:16px;align-items:start}
+.links-layout .card{margin:0}
+.links-side{top:96px}
+.help-steps{margin:0;padding-inline-start:20px;line-height:2;color:var(--muted);font-weight:600}
+@media (max-width:1250px){.links-layout{grid-template-columns:1fr 1fr}
+  .links-side{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}}
+@media (max-width:820px){.links-layout{grid-template-columns:1fr}.links-side{grid-template-columns:1fr}}
+.top-students{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px}
+.top-student{border:1px solid var(--border);border-radius:16px;padding:18px;text-align:center;background:var(--input)}
+.top-student.podium{background:linear-gradient(160deg,rgba(245,158,11,.16),rgba(236,72,153,.10));
+  border-color:rgba(245,158,11,.45)}
+.top-student-rank{font-size:30px;font-weight:800}
+.top-student-name{font-weight:800;margin-top:6px}
+.top-student-avg{font-size:32px;font-weight:800;color:var(--primary);margin:8px 0 2px}
+body.dark .top-student-avg{color:#a5b4fc}
