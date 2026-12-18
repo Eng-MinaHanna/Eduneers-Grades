@@ -228,3 +228,13 @@ body.dark .top-student-avg{color:#a5b4fc}
 .empty-state h2{margin:0 0 10px}
 .online-badge{background:rgba(14,165,164,.16);color:#0f766e;border-radius:999px;padding:5px 12px;font-weight:800}
 body.dark .online-badge{color:#5eead4}
+.notif-bar{display:flex;align-items:center;gap:16px;justify-content:space-between;
+  border-color:rgba(245,158,11,.5)}
+.notif-item{margin:4px 0;font-weight:800}
+#newStudentNames{width:100%;font-family:inherit;border:1px solid var(--border);
+  border-radius:12px;padding:12px;background:var(--input);color:var(--text);margin-bottom:12px}
+@media print{
+  .topbar,.group-bar,#notifBar,.setup-actions{display:none !important}
+  body{background:#fff}
+  main{max-width:none}
+}

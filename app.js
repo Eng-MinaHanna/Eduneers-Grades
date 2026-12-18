@@ -949,6 +949,7 @@ if (typeof document !== 'undefined') {
     const gotToken = await ensureSheetsToken(false);
     if (!gotToken && currentGroup && currentGroup.sheetId) $('authorizeBar').hidden = false;
     if (currentGroup && currentGroup.sheetId) loadData();
+    loadNotifications();
   }
 
   function forceOut(message) {
@@ -1054,5 +1055,137 @@ if (typeof document !== 'undefined') {
     initTokenClient();
     restoreOrLogin();
   }
+  /* ---------- إشعارات وتصدير وإنشاء جروب جديد ---------- */
+  async function loadNotifications() {
+    try {
+      const out = await backend('listNotifications');
+      const list = out.notifications || [];
+      if (!list.length) { $('notifBar').hidden = true; return; }
+      $('notifList').innerHTML = list.map((n) =>
+        '<p class="notif-item">🔔 ' + n.message + '</p>').join('');
+      $('notifBar').hidden = false;
+    } catch (e) { /* نسخة Backend قديمة، من غير إشعارات */ }
+  }
+  $('notifRead').onclick = async () => {
+    $('notifBar').hidden = true;
+    try { await backend('markNotificationsRead'); } catch (e) { /* عادي */ }
+  };
+
+  $('exportCsv').onclick = () => {
+    const stats = students.map(studentStats);
+    const head = ['الكود', 'اسم الطالب', 'متوسط الدرجات', 'الحضور %', 'تاسكات مرصودة', 'المستوى', 'معرض للخطر', 'أسباب الخطر'];
+    const rows = stats.map((x) => [
+      x.student.code, x.student.name,
+      x.avg === null ? '' : x.avg.toFixed(1),
+      x.att === null ? '' : Math.round(100 * x.att / 15),
+      x.recorded, x.level, x.reasons.length ? 'أيوه' : 'لأ', x.reasons.join(' + '),
+    ]);
+    const csv = '﻿' + [head, ...rows]
+      .map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = 'درجات-' + (currentGroup ? 'Group-' + currentGroup.letter : 'الجروب') + '.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
+  $('printReport').onclick = () => window.print();
+
+  async function createSpreadsheet(title, sheetTitles) {
+    return sheetsFetch('', {
+      method: 'POST',
+      body: JSON.stringify({
+        properties: { title },
+        sheets: sheetTitles.map((t) => ({ properties: { title: t } })),
+      }),
+    });
+  }
+  async function writeValues(spreadsheetId, range, values) {
+    return sheetsFetch(spreadsheetId + '/values/' + encodeURIComponent(range) +
+      '?valueInputOption=USER_ENTERED', {
+      method: 'PUT', body: JSON.stringify({ values }),
+    });
+  }
+
+  $('createGroupBtn').onclick = async () => {
+    const status = $('createGroupStatus');
+    const names = $('newStudentNames').value.split('\n').map((x) => x.trim()).filter(Boolean);
+    status.hidden = false;
+    if (!currentGroup) { status.textContent = '❗ اختار الجروب الأول.'; return; }
+    if (!names.length) { status.textContent = '❗ اكتب أسماء الطلاب الأول، اسم في كل سطر.'; return; }
+    if (!accessToken) { status.textContent = '❗ دوس «السماح بالوصول للشيتات» الأول.'; return; }
+    const letter = currentGroup.letter;
+    const round = currentGroup.round || 11;
+    try {
+      status.textContent = '⏳ بنعمل الشيت الجماعي…';
+      const collective = await createSpreadsheet(
+        'Diploma sheets Group ' + letter, ['grade sheet', 'إعدادات', 'كود المزامنة']);
+      const header1 = ['NAME', 'CODE', 'pre diploma', '', '', 'grade(100)', 'Design', '', '', '', '', '', '', '', '', '', '', '', '', '', '', 'tech office', '', '', '', '', '', '', 'light current', '', '', 'اوائل الدبلومة'];
+      const header2 = ['', '', 'Autocade', 'Dialux Evo', 'Excel', '', 'Task 1', 'Task 2', 'اوائل الربع الاول', 'TASK 3', 'TASK 4', 'اوائل الربع التاني', 'TASK 5', 'TASK 6', 'اوائل الربع التالت', 'TASK 7', 'TASK 8', 'TASK 9', 'TASK 10', 'اوائل الربع الاخير', 'اوائل التراك', 'TASK 11', 'TASK 12', 'اوائل النص الاول', 'TASK 13', 'TASK 14', 'اوائل النص التاني', 'اوائل التراك', 'TASK 15', 'TASK 16', 'TASK 17', ''];
+      const labels = ['Main task. 70', 'attendance .15', 'feedback.5', 'attitude .5', 'online quize', 'bonus', 'sum'];
+      const taskColLetters = ['G', 'H', 'J', 'K', 'M', 'N', 'P', 'Q', 'R', 'S', 'V', 'W', 'Y', 'Z', 'AC', 'AD', 'AE'];
+      const rows = [header1, header2];
+      names.forEach((name, i) => {
+        const code = letter + (i + 1) + 'EDUR' + round;
+        const startRow = 3 + i * 7;
+        labels.forEach((label, off) => {
+          const row = new Array(31).fill('');
+          if (off === 0) { row[0] = name; row[1] = code; }
+          row[5] = label;
+          if (off === 6) {
+            taskColLetters.forEach((col) => {
+              const idx = col.split('').reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+              row[idx] = '=SUM(' + col + startRow + ':' + col + (startRow + 5) + ')';
+            });
+          }
+          rows.push(row);
+        });
+      });
+      await writeValues(collective.spreadsheetId, 'grade sheet!A1', rows);
+      await writeValues(collective.spreadsheetId, 'إعدادات!A1:A2',
+        [[JSON.stringify(onlineTasks)], [JSON.stringify(cancelledTasks)]]);
+      await writeValues(collective.spreadsheetId, 'كود المزامنة!A1',
+        [['الصق هنا سكربت المزامنة من المالك في Extensions ← Apps Script، وبعدين شغّل setup وانشره Web App.']]);
+      const sheetUrl = 'https://docs.google.com/spreadsheets/d/' + collective.spreadsheetId + '/edit';
+      const linked = await backend('setGroupSheet', { letter, sheetUrl });
+      currentGroup = linked.group;
+      status.textContent = '⏳ الشيت الجماعي اتعمل واتربط، بنعمل الملفات الفردية…';
+      for (let i = 0; i < names.length; i++) {
+        const code = letter + (i + 1) + 'EDUR' + round;
+        const indiv = await createSpreadsheet(code, ['Sheet1']);
+        const head = ['NO', 'NAME', 'CODE', 'grade(100)', 'Autocade pre diploma', 'Dialux Evo pre diploma', 'Excel pre diploma'];
+        for (let t = 1; t <= 17; t++) head.push('Task ' + t);
+        const iLabels = ['Main task. 70', 'attendance.15', 'attitude.10', 'online quize 25', 'bonus', 'sum'];
+        const iRows = [head];
+        iLabels.forEach((label, off) => {
+          const row = new Array(24).fill('');
+          if (off === 0) { row[0] = i + 1; row[1] = names[i]; row[2] = code; }
+          row[3] = label;
+          if (off === 5) {
+            for (let c = 4; c < 24; c++) {
+              let col = '', n = c + 1;
+              while (n > 0) { col = String.fromCharCode(65 + (n - 1) % 26) + col; n = Math.floor((n - 1) / 26); }
+              row[c] = '=SUM(' + col + '2:' + col + '6)';
+            }
+          }
+          iRows.push(row);
+        });
+        await writeValues(indiv.spreadsheetId, 'Sheet1!A1', iRows);
+        await backend('setStudentFile', {
+          letter, number: i + 1,
+          fileUrl: 'https://docs.google.com/spreadsheets/d/' + indiv.spreadsheetId + '/edit',
+        });
+        status.textContent = '⏳ اتعمل ' + (i + 1) + ' من ' + names.length + ' ملف فردي…';
+      }
+      status.textContent = '✅ خلصنا: الشيت الجماعي و' + names.length +
+        ' ملف فردي اتعملوا واتربطوا بجروب ' + letter +
+        '. فاضل خطوة واحدة: لصق سكربت المزامنة في الشيت الجماعي ونشره، وبعدين حط رابط المزامنة هنا.';
+      renderGroupBar();
+      loadStudentFiles();
+      loadData();
+    } catch (e) {
+      status.textContent = '❗ وقفنا في النص: ' + e.message;
+    }
+  };
+
   initAuth();
 }
