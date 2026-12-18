@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>درجات Group K</title>
-<meta name="description" content="واجهة سهلة لإدخال درجات طلاب Diploma Group K مربوطة بالشيت الجماعي وملفات الطلاب الفردية.">
+<title>درجات Eduneers</title>
+<meta name="description" content="واجهة إدخال درجات طلاب Eduneers حسب الجروب، مربوطة بالشيت الجماعي المركزي لكل جروب.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
@@ -16,8 +16,8 @@
   <div class="brand">
     <div class="logo" aria-hidden="true">🎓</div>
     <div>
-      <h1>درجات Group K</h1>
-      <p>Diploma sheets — إدخال سريع ومربوط بالشيتات</p>
+      <h1>درجات Eduneers</h1>
+      <p>Diploma sheets — إدخال سريع حسب الجروب</p>
     </div>
   </div>
   <div class="top-actions">
@@ -33,15 +33,46 @@
   <section id="loginView" class="login-card">
     <div class="login-emoji" aria-hidden="true">📊</div>
     <h2>أهلاً بيك</h2>
-    <p>سجّل دخول بحساب جوجل اللي له صلاحية على شيتات Group K،
-       وهتلاقي درجات الـ57 طالب جاهزة للتعديل، وكل تعديل يوصل للجماعي وملف الطالب فوراً.</p>
-    <button id="loginBtn" class="btn primary big" type="button">تسجيل الدخول بجوجل</button>
+    <p>سجّل دخول بحساب جوجل المسجل في المنظومة، وهتلاقي جروبك ودرجات طلابك جاهزة.
+       كل تعديل بيتكتب في الشيت الجماعي المركزي، والشيت نفسه يزامن ملف الطالب فورياً.</p>
+    <div id="googleBtn" class="google-btn"></div>
+    <p id="loginStatus" class="hint" hidden></p>
     <p id="loginError" class="error" hidden></p>
-    <p class="hint">الموقع مش بيخزن درجات عنده؛ بيقرأ ويكتب في شيتاتك على Google Drive بس.</p>
+    <p class="hint">هتفضل مسجل بعد تحديث الصفحة، والخروج من زرار خروج بس.</p>
+  </section>
+
+  <!-- رفض الدخول -->
+  <section id="deniedView" class="login-card" hidden>
+    <div class="login-emoji" aria-hidden="true">⛔</div>
+    <h2>مش مسموح تدخل موقع الدرجات</h2>
+    <p id="deniedText"></p>
+    <button id="deniedLogoutBtn" class="btn primary" type="button">تسجيل دخول بحساب تاني</button>
   </section>
 
   <!-- التطبيق -->
   <section id="appView" hidden>
+    <div class="card group-bar">
+      <div class="group-bar-head">
+        <h2>الجروب</h2>
+        <select id="groupSelect" class="group-select" hidden></select>
+        <span id="groupLabel" class="group-label-big" hidden></span>
+        <button id="toggleSheetSetup" class="btn small ghost" type="button">إظهار إعدادات الشيت</button>
+      </div>
+      <form id="sheetSetupForm" class="sheet-setup" hidden>
+        <p id="sheetSetupHint" class="hint"></p>
+        <label class="setup-field"><span>رابط الشيت الجماعي</span>
+          <input id="sheetUrlInput" type="url" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+        <label class="setup-field"><span>رابط المزامنة الفورية (اختياري)</span>
+          <input id="syncUrlInput" type="url" dir="ltr" placeholder="https://script.google.com/macros/s/…/exec"></label>
+        <button class="btn primary" type="submit">حفظ وربط الشيت</button>
+        <p id="sheetSetupError" class="error" hidden></p>
+      </form>
+    </div>
+
+    <div id="authorizeBar" class="card authorize-bar" hidden>
+      <p>محتاجين إذن جوجل للوصول لشيت الجروب عشان نقرأ ونكتب الدرجات.</p>
+      <button id="authorizeBtn" class="btn primary" type="button">السماح بالوصول للشيتات</button>
+    </div>
     <div class="toolbar card">
       <div class="mode-tabs" role="tablist">
         <button id="modeTask" class="mode active" type="button">حسب التاسك</button>
@@ -74,7 +105,7 @@
   </section>
 </main>
 
-<footer>عدّل في الموقع بس، والجماعي وملف الطالب هيتحدثوا معاك لحظياً.</footer>
+<footer>عدّل في الموقع بس، والشيت الجماعي المركزي هو مصدر الحقيقة، وهو اللي يزامن ملفات الطلاب.</footer>
 <script src="app.js"></script>
 </body>
 </html>

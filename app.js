@@ -1,8 +1,8 @@
 'use strict';
-/* موقع درجات Group K — يقرأ من الشيت الجماعي ويكتب فيه وفي ملف الطالب الفردي. */
-const CFG = (typeof window !== 'undefined' && window.GROUP_K_CONFIG) || {};
-const COLLECTIVE_ID = CFG.collectiveId;
-const STUDENT_FILES = CFG.studentFiles || {};
+/* موقع درجات Eduneers — كل جروب له شيت جماعي مركزي واحد هو مصدر الحقيقة.
+   الدخول والصلاحيات من Backend المنظومة، والكتابة في الجماعي بس، وبعدها
+   الموقع ينده على الشيت نفسه يزامن الطالب للفردي فورياً لو رابط المزامنة مربوط. */
+const CFG = (typeof window !== 'undefined' && window.EDUNEERS_GRADES_CONFIG) || {};
 const TASK_COLS = {1:'G',2:'H',3:'J',4:'K',5:'M',6:'N',7:'P',8:'Q',9:'R',10:'S',11:'V',12:'W',13:'Y',14:'Z',15:'AC',16:'AD',17:'AE'};
 const TASK_GROUPS = [
   {label:'Design', tasks:[1,2,3,4,5,6,7,8,9,10]},
@@ -49,7 +49,7 @@ function parseStudents(values) {
   });
   for (let r = 2; r + 6 < values.length + 1 && r < values.length; r += 7) {
     const code = String(cell(r, 1) || '').trim();
-    if (!code || !STUDENT_FILES[code]) continue;
+    if (!/^[A-Za-z]\d+EDUR9$/i.test(code)) continue;
     const tasks = {};
     for (let task = 1; task <= 17; task++) {
       const c = colIdx[task];
@@ -67,32 +67,30 @@ function parseStudents(values) {
   }
   return students;
 }
-/* نطاقات وقيم الحفظ لطالب/تاسك */
-function savePayloads(student, task) {
+/* نطاق وقيم الحفظ في الشيت الجماعي لطالب/تاسك */
+function savePayload(student, task, spreadsheetId) {
   const t = student.tasks[task];
   const col = TASK_COLS[task];
   return {
-    collective: {
-      spreadsheetId: COLLECTIVE_ID,
-      range: `'grade sheet'!${col}${student.row}:${col}${student.row + 5}`,
-      values: [[t.main], [t.attendance], [t.feedback], [t.attitude], [t.quiz], [t.bonus]],
-    },
-    individual: {
-      spreadsheetId: STUDENT_FILES[student.code],
-      range: `Sheet1!${individualCol(task)}2:${individualCol(task)}6`,
-      values: [[t.main], [t.attendance], [attitudeCombined(t.feedback, t.attitude)], [t.quiz], [t.bonus]],
-    },
+    spreadsheetId,
+    range: `'grade sheet'!${col}${student.row}:${col}${student.row + 5}`,
+    values: [[t.main], [t.attendance], [t.feedback], [t.attitude], [t.quiz], [t.bonus]],
   };
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseStudents, savePayloads, attitudeCombined, taskSum, individualCol, TASK_COLS };
+  module.exports = { parseStudents, savePayload, attitudeCombined, taskSum, TASK_COLS };
 }
 
 /* ---------- واجهة المتصفح ---------- */
 if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
-  let tokenClient = null, accessToken = null;
+  let tokenClient = null, accessToken = null, tokenWaiters = [];
   let students = [], mode = 'task', currentTask = 1, currentStudent = null, showGroups = false;
+  let me = null, groups = [], currentGroup = null, sessionToken = null;
+  const ADMIN_ROLES = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'];
+  const WRITE_ROLES = ['Owner', 'CO-Founder', 'Team Manager'];
+  const canEdit = () => me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
+  const isAdmin = () => me && ADMIN_ROLES.includes(me.role);
   const saveTimers = {}, saveSeq = {};
 
   if (localStorage.getItem('gk-theme') === 'dark') document.body.classList.add('dark');
@@ -117,13 +115,15 @@ if (typeof document !== 'undefined') {
     return res.json();
   }
   async function loadData() {
+    if (!currentGroup || !currentGroup.sheetId) return;
+    if (!accessToken) { $('authorizeBar').hidden = false; return; }
     $('loading').hidden = false; showError($('appError'), '');
     try {
       const data = await sheetsFetch(
-        COLLECTIVE_ID + '/values/' + encodeURIComponent("'grade sheet'!A1:AE422"));
+        currentGroup.sheetId + '/values/' + encodeURIComponent("'grade sheet'!A1:AE1000"));
       students = parseStudents(data.values || []);
-      if (!students.length) throw new Error('ما لقيناش طلاب في الشيت، اتأكد إنك داخل بحساب مالك الشيتات.');
-      if (!currentStudent) currentStudent = students[0].code;
+      if (!students.length) throw new Error('ما لقيناش طلاب في الشيت ده. اتأكد إن الرابط لشيت الجروب الصح وإن حسابك له صلاحية عليه.');
+      if (!students.some((x) => x.code === currentStudent)) currentStudent = students[0].code;
       renderAll();
     } catch (e) {
       showError($('appError'), e.message + ' ');
@@ -141,10 +141,23 @@ if (typeof document !== 'undefined') {
     const seq = (saveSeq[key] = (saveSeq[key] || 0) + 1);
     stateEl.textContent = '⏳ بيحفظ…'; stateEl.className = 'save-state saving';
     try {
-      const p = savePayloads(student, task);
-      await writeRange(p.collective);
-      await writeRange(p.individual);
-      if (saveSeq[key] === seq) { stateEl.textContent = '✓ اتحفظ'; stateEl.className = 'save-state saved'; }
+      await writeRange(savePayload(student, task, currentGroup.sheetId));
+      // ننده على الشيت نفسه يزامن الطالب للفردي فورياً
+      let syncNote = '';
+      if (currentGroup.syncUrl) {
+        try {
+          const res = await fetch(currentGroup.syncUrl, {
+            method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ code: student.code }),
+          });
+          const out = await res.json();
+          if (!out.ok) syncNote = ' (المزامنة الفورية ما ردتش، هتوصل بالمزامنة الدورية)';
+        } catch (e) { syncNote = ' (المزامنة الفورية ما ردتش، هتوصل بالمزامنة الدورية)'; }
+      }
+      if (saveSeq[key] === seq) {
+        stateEl.textContent = '✓ اتحفظ' + syncNote;
+        stateEl.className = 'save-state ' + (syncNote ? 'saving' : 'saved');
+      }
     } catch (e) {
       if (saveSeq[key] === seq) {
         stateEl.textContent = '✗ ما اتحفظش — ' + e.message; stateEl.className = 'save-state failed';
@@ -176,6 +189,7 @@ if (typeof document !== 'undefined') {
       if (f.max) input.max = f.max;
       input.value = t[f.key] === '' ? '' : t[f.key];
       input.dataset.key = f.key;
+      if (!canEdit()) input.disabled = true;
       box.appendChild(input);
       wrap.appendChild(box);
     });
@@ -327,90 +341,292 @@ if (typeof document !== 'undefined') {
   $('searchInput').addEventListener('input', () => { if (mode === 'student') renderStudentChips(); renderList(); });
   $('refreshBtn').onclick = loadData;
 
-  /* ---------- تسجيل الدخول ---------- */
-  /* الجلسة محفوظة في المتصفح: تحديث الصفحة ما يخرّجكش، والخروج يدوي بس.
-     توكن جوجل بينتهي بعد ساعة، فبنخزنه لحد انتهائه وبعدين نجدده بصمت
-     (prompt فاضي) طالما حساب جوجل نفسه لسه مسجل في المتصفح. */
+  /* ---------- الدخول والصلاحيات ----------
+     الهوية من Backend المنظومة (جلسة دائمة لحد الخروج اليدوي)،
+     وصلاحية الشيتات من جوجل بتوكن منفصل بيتجدد بصمت. */
+  const SESSION_KEY = 'eduneers_grades_session';
+  const CACHE_KEY = 'eduneers_grades_cache';
   const AUTH_KEY = 'gk-auth';
-  let refreshTimer = null, silentAttempt = false;
-  function saveAuth(email, expiresInSec) {
-    localStorage.setItem(AUTH_KEY, JSON.stringify({
-      accessToken, email: email || '',
-      expiresAt: Date.now() + (Number(expiresInSec) || 3600) * 1000,
-    }));
+  const LAST_GROUP_KEY = 'eduneers_grades_group';
+  const ACCOUNT_PROBLEM = 'يوجد مشكلة في حسابك، برجاء الرجوع إلى المالك.';
+  let refreshTimer = null;
+
+  async function backend(action, payload = {}, idToken = null) {
+    let res;
+    try {
+      res = await fetch(CFG.backendUrl, {
+        method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, sessionToken, idToken, ...payload }),
+      });
+    } catch (e) { throw new Error('مش قادر أوصل للـBackend. اتأكد من النت وحاول تاني.'); }
+    let data;
+    try { data = await res.json(); }
+    catch (e) { throw new Error('رد الـBackend مش مفهوم.'); }
+    if (!data.ok) {
+      const err = new Error(data.message || 'حصل خطأ.');
+      err.code = data.error;
+      throw err;
+    }
+    return data;
   }
+  const isAccountGone = (e) => ['unauthorized', 'not_registered', 'disabled'].includes(e.code);
+
+  function saveCache() {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ me, groups, currentGroup }));
+    } catch (e) { /* من غير كاش عادي */ }
+  }
+  function readCache() {
+    try { return JSON.parse(localStorage.getItem(CACHE_KEY) || 'null'); }
+    catch (e) { return null; }
+  }
+  function showView(name) {
+    ['loginView', 'deniedView', 'appView'].forEach((v) => { $(v).hidden = v !== name; });
+  }
+
+  /* توكن الشيتات */
   function storedAuth() {
     try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); }
     catch (e) { return null; }
   }
-  function scheduleSilentRefresh(expiresAt) {
+  function saveAuth(email, expiresInSec) {
+    localStorage.setItem(AUTH_KEY, JSON.stringify({
+      accessToken, email: email || (me && me.email) || '',
+      expiresAt: Date.now() + (Number(expiresInSec) || 3600) * 1000,
+    }));
+    scheduleSilentRefresh();
+  }
+  function scheduleSilentRefresh() {
     clearTimeout(refreshTimer);
-    const delay = Math.max(5000, expiresAt - Date.now() - 5 * 60 * 1000);
-    refreshTimer = setTimeout(() => {
-      if (!tokenClient || !accessToken) return;
-      silentAttempt = true;
-      const saved = storedAuth();
-      tokenClient.requestAccessToken({ prompt: '', hint: saved ? saved.email : undefined });
-    }, delay);
-  }
-  function enterApp(email, expiresAt) {
-    if (email) { $('userEmail').textContent = email; $('userEmail').hidden = false; }
-    $('loginView').hidden = true; $('appView').hidden = false;
-    $('refreshBtn').hidden = false; $('logoutBtn').hidden = false;
-    scheduleSilentRefresh(expiresAt);
-    loadData();
-  }
-  function initAuth() {
-    if (!window.google || !google.accounts) { setTimeout(initAuth, 300); return; }
-    tokenClient = google.accounts.oauth2.initTokenClient({
-      client_id: CFG.googleClientId,
-      scope: 'https://www.googleapis.com/auth/spreadsheets openid email profile',
-      callback: async (resp) => {
-        if (resp.error) {
-          if (silentAttempt && accessToken) { silentAttempt = false; return; } // لسه شغالين بالتوكن الحالي
-          silentAttempt = false;
-          showError($('loginError'), 'تسجيل الدخول ما كملش، جرّب تاني.');
-          return;
-        }
-        silentAttempt = false;
-        const wasInApp = !$('appView').hidden;
-        accessToken = resp.access_token;
-        let email = (storedAuth() || {}).email || '';
-        try {
-          const u = await fetch('https://www.googleapis.com/oauth2/v3/userinfo',
-            { headers: { Authorization: 'Bearer ' + accessToken } }).then((r) => r.json());
-          if (u.email) email = u.email;
-        } catch (e) { /* الإيميل اختياري */ }
-        saveAuth(email, resp.expires_in);
-        const expiresAt = storedAuth().expiresAt;
-        if (wasInApp) scheduleSilentRefresh(expiresAt); // تجديد صامت من غير إعادة تحميل
-        else enterApp(email, expiresAt);
-      },
-    });
-    // استرجاع الجلسة بعد تحديث الصفحة
     const saved = storedAuth();
+    if (!saved) return;
+    const delay = Math.max(5000, saved.expiresAt - Date.now() - 5 * 60 * 1000);
+    refreshTimer = setTimeout(() => { ensureSheetsToken(false); }, delay);
+  }
+  function ensureSheetsToken(interactive) {
+    const saved = storedAuth();
+    if (accessToken && saved && saved.expiresAt > Date.now() + 30000) {
+      return Promise.resolve(true);
+    }
     if (saved && saved.accessToken && saved.expiresAt > Date.now() + 30000) {
       accessToken = saved.accessToken;
-      enterApp(saved.email, saved.expiresAt);
-    } else if (saved && saved.email) {
-      // التوكن انتهى بس إنت ما عملتش خروج: جدّد بصمت
-      silentAttempt = true;
-      tokenClient.requestAccessToken({ prompt: '', hint: saved.email });
+      scheduleSilentRefresh();
+      return Promise.resolve(true);
     }
+    if (!tokenClient) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      tokenWaiters.push(resolve);
+      tokenClient.requestAccessToken(interactive
+        ? { hint: me ? me.email : undefined }
+        : { prompt: '', hint: (me && me.email) || (saved && saved.email) || undefined });
+    });
   }
-  $('loginBtn').onclick = () => {
-    showError($('loginError'), '');
-    if (!tokenClient) { showError($('loginError'), 'جوجل لسه بيحمّل، استنى ثانية وجرّب تاني.'); return; }
-    silentAttempt = false;
-    tokenClient.requestAccessToken();
+  function initTokenClient() {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CFG.googleClientId,
+      scope: 'https://www.googleapis.com/auth/spreadsheets',
+      callback: (resp) => {
+        const ok = !resp.error && !!resp.access_token;
+        if (ok) { accessToken = resp.access_token; saveAuth(me && me.email, resp.expires_in); }
+        tokenWaiters.splice(0).forEach((r) => r(ok));
+        if (ok && me && currentGroup && currentGroup.sheetId && !students.length) {
+          $('authorizeBar').hidden = true;
+          loadData();
+        }
+      },
+    });
+  }
+  $('authorizeBtn').onclick = async () => {
+    if (await ensureSheetsToken(true)) { $('authorizeBar').hidden = true; loadData(); }
   };
-  $('logoutBtn').onclick = () => {
+
+  /* شريط الجروب وإعداد الشيت */
+  function renderGroupBar() {
+    const admin = isAdmin();
+    $('groupSelect').hidden = !admin;
+    $('groupLabel').hidden = admin;
+    if (admin) {
+      $('groupSelect').innerHTML = groups.map((g) =>
+        `<option value="${g.letter}" ${currentGroup && g.letter === currentGroup.letter ? 'selected' : ''}>` +
+        `Group ${g.letter}${g.sheetId ? '' : ' (من غير شيت)'}</option>`).join('');
+    } else if (currentGroup) {
+      $('groupLabel').textContent = 'Group ' + currentGroup.letter;
+    }
+    const maySetup = me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
+    $('toggleSheetSetup').hidden = !maySetup;
+    const noSheet = !currentGroup || !currentGroup.sheetId;
+    $('sheetSetupForm').hidden = !(maySetup && noSheet);
+    $('sheetSetupHint').textContent = noSheet
+      ? 'شيت الجروب ده لسه مش مربوط. الصق رابط الشيت الجماعي مرة واحدة وهيتفتح على طول.'
+      : 'تعديل رابط الشيت الجماعي أو رابط المزامنة الفورية للجروب ده.';
+    if (currentGroup) {
+      $('sheetUrlInput').value = currentGroup.sheetUrl || '';
+      $('syncUrlInput').value = currentGroup.syncUrl || '';
+    }
+    $('list').innerHTML = noSheet ? '' : $('list').innerHTML;
+    if (noSheet) { students = []; $('emptyMsg').hidden = true; }
+  }
+  $('groupSelect').onchange = () => {
+    currentGroup = groups.find((g) => g.letter === $('groupSelect').value) || null;
+    if (currentGroup) localStorage.setItem(LAST_GROUP_KEY, currentGroup.letter);
+    students = []; currentStudent = null;
+    saveCache();
+    renderGroupBar();
+    if (currentGroup && currentGroup.sheetId) loadData();
+  };
+  $('toggleSheetSetup').onclick = () => {
+    const form = $('sheetSetupForm');
+    form.hidden = !form.hidden;
+    $('toggleSheetSetup').textContent = form.hidden ? 'إظهار إعدادات الشيت' : 'إخفاء إعدادات الشيت';
+  };
+  $('sheetSetupForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    showError($('sheetSetupError'), '');
+    try {
+      const data = await backend('setGroupSheet', {
+        letter: currentGroup.letter,
+        sheetUrl: $('sheetUrlInput').value.trim(),
+        syncUrl: $('syncUrlInput').value.trim(),
+      });
+      currentGroup = data.group;
+      groups = groups.map((g) => (g.letter === currentGroup.letter ? currentGroup : g));
+      saveCache();
+      renderGroupBar();
+      if (currentGroup.sheetId) loadData();
+    } catch (e) { showError($('sheetSetupError'), e.message); }
+  });
+
+  async function afterLogin(data) {
+    me = data.user;
+    if (me.role === 'Cadre') {
+      $('deniedText').textContent =
+        'حسابك (' + me.email + ') دوره Cadre في Group ' + (me.group || '—') +
+        '، وموقع الدرجات للكوردينيتور والإدارة. مكانك موقع الحضور.';
+      showView('deniedView');
+      $('logoutBtn').hidden = false;
+      return;
+    }
+    $('userEmail').textContent = me.name + ' — ' + me.role + (canEdit() ? '' : ' (متابعة بس)');
+    $('userEmail').hidden = false;
+    $('refreshBtn').hidden = false;
+    $('logoutBtn').hidden = false;
+    showView('appView');
+    if (isAdmin()) {
+      try { groups = (await backend('listGroups')).groups; }
+      catch (e) { if (isAccountGone(e)) { forceOut(); return; } showError($('appError'), e.message); }
+      const last = localStorage.getItem(LAST_GROUP_KEY);
+      currentGroup = groups.find((g) => g.letter === last)
+        || groups.find((g) => g.sheetId) || groups[0] || null;
+    } else {
+      currentGroup = data.group || null;
+      groups = currentGroup ? [currentGroup] : [];
+    }
+    saveCache();
+    renderGroupBar();
+    const gotToken = await ensureSheetsToken(false);
+    if (!gotToken && currentGroup && currentGroup.sheetId) $('authorizeBar').hidden = false;
+    if (currentGroup && currentGroup.sheetId) loadData();
+  }
+
+  function forceOut(message) {
+    sessionToken = null; me = null; groups = []; currentGroup = null; students = [];
+    localStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(CACHE_KEY);
+    $('logoutBtn').hidden = true;
+    $('refreshBtn').hidden = true;
+    $('userEmail').hidden = true;
+    showView('loginView');
+    initGoogleButton();
+    showError($('loginError'), message || ACCOUNT_PROBLEM);
+  }
+  async function logout() {
+    try { if (sessionToken) await backend('logout'); } catch (e) { /* امسح محلياً */ }
     if (accessToken && window.google) google.accounts.oauth2.revoke(accessToken, () => {});
-    accessToken = null; students = [];
+    accessToken = null;
     clearTimeout(refreshTimer);
     localStorage.removeItem(AUTH_KEY);
-    $('appView').hidden = true; $('loginView').hidden = false;
-    $('refreshBtn').hidden = true; $('logoutBtn').hidden = true; $('userEmail').hidden = true;
-  };
+    forceOut('');
+    showError($('loginError'), '');
+    if (window.google && google.accounts.id) google.accounts.id.disableAutoSelect();
+  }
+  $('logoutBtn').onclick = logout;
+  $('deniedLogoutBtn').onclick = logout;
+
+  let gisReady = false;
+  function initGoogleButton() {
+    if (!window.google || !google.accounts || !google.accounts.id) {
+      setTimeout(initGoogleButton, 300);
+      return;
+    }
+    if (!gisReady) {
+      google.accounts.id.initialize({
+        client_id: CFG.googleClientId, callback: onCredential, auto_select: true,
+      });
+      gisReady = true;
+    }
+    $('googleBtn').innerHTML = '';
+    google.accounts.id.renderButton($('googleBtn'), {
+      theme: 'filled_blue', size: 'large', text: 'signin_with', locale: 'ar', width: 300,
+    });
+  }
+  async function onCredential(response) {
+    showError($('loginError'), '');
+    $('loginStatus').textContent = 'جاري التحقق من حسابك ودورك…';
+    $('loginStatus').hidden = false;
+    try {
+      const data = await backend('login', {}, response.credential);
+      sessionToken = data.sessionToken;
+      localStorage.setItem(SESSION_KEY, sessionToken);
+      $('loginStatus').hidden = true;
+      await afterLogin(data);
+    } catch (e) {
+      $('loginStatus').hidden = true;
+      showError($('loginError'), e.message);
+    }
+  }
+
+  async function restoreOrLogin() {
+    sessionToken = localStorage.getItem(SESSION_KEY);
+    if (!sessionToken) { showView('loginView'); initGoogleButton(); return; }
+    const cache = readCache();
+    if (cache && cache.me && cache.me.role !== 'Cadre') {
+      // دخول فوري بالبيانات المحلية، والتحقق في الخلفية
+      me = cache.me; groups = cache.groups || []; currentGroup = cache.currentGroup || null;
+      $('userEmail').textContent = me.name + ' — ' + me.role + (canEdit() ? '' : ' (متابعة بس)');
+      $('userEmail').hidden = false;
+      $('refreshBtn').hidden = false;
+      $('logoutBtn').hidden = false;
+      showView('appView');
+      renderGroupBar();
+      ensureSheetsToken(false).then((ok) => {
+        if (ok && currentGroup && currentGroup.sheetId) loadData();
+        else if (currentGroup && currentGroup.sheetId) $('authorizeBar').hidden = false;
+      });
+    } else {
+      showView('loginView');
+      initGoogleButton();
+      $('loginStatus').textContent = 'جاري التحقق من حسابك…';
+      $('loginStatus').hidden = false;
+    }
+    try {
+      const data = await backend('me');
+      $('loginStatus').hidden = true;
+      await afterLogin(data);
+    } catch (e) {
+      if (isAccountGone(e)) { forceOut(ACCOUNT_PROBLEM); return; }
+      if (!cache) {
+        $('loginStatus').hidden = true;
+        showError($('loginError'), e.message);
+      } else {
+        showError($('appError'), 'مش قادر أتحقق من السيرفر دلوقتي. ' + e.message);
+      }
+    }
+  }
+
+  function initAuth() {
+    if (!window.google || !google.accounts) { setTimeout(initAuth, 300); return; }
+    initTokenClient();
+    restoreOrLogin();
+  }
   initAuth();
 }

@@ -88,3 +88,19 @@ footer{text-align:center;color:var(--muted);font-size:13.5px;padding:0 16px 30px
   .topbar p{display:none}
   .user-email{display:none}
 }
+.google-btn{display:flex;justify-content:center;margin:18px 0 6px}
+.group-bar-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.group-bar-head h2{margin:0;font-size:19px}
+.group-select{font-family:inherit;font-weight:800;font-size:16px;color:var(--text);
+  background:var(--input);border:1.5px solid var(--border);border-radius:12px;padding:9px 14px}
+.group-label-big{font-weight:800;font-size:18px;color:var(--primary)}
+body.dark .group-label-big{color:#a5b4fc}
+.group-bar-head .btn{margin-inline-start:auto}
+.sheet-setup{display:grid;gap:12px;margin-top:14px}
+.setup-field{display:grid;gap:6px;font-weight:800;color:var(--muted);font-size:14px}
+.setup-field input{font-family:inherit;font-size:15px;color:var(--text);background:var(--input);
+  border:1.5px solid var(--border);border-radius:12px;padding:11px 14px;outline:none;width:100%}
+.setup-field input:focus{border-color:var(--primary)}
+.authorize-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.authorize-bar p{margin:0;flex:1;color:var(--muted);font-weight:700}
+.field input:disabled{opacity:.65}
