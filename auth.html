@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تسجيل الدخول — Eduneers</title></head>
+<body style="font-family:sans-serif;background:#0c1118;color:#e9eff5;text-align:center;padding:40px 20px">
+<h2>⚡ Eduneers</h2>
+<p id="msg">بنرجعك للتطبيق…</p>
+<script>
+  var hash = location.hash.replace(/^#/, '');
+  var params = new URLSearchParams(hash);
+  var token = params.get('id_token');
+  if (token) {
+    location.href = 'eduneers://auth#id_token=' + encodeURIComponent(token);
+    document.getElementById('msg').textContent = 'تمام، ارجع للتطبيق لو ما اتفتحش لوحده.';
+  } else {
+    document.getElementById('msg').textContent = 'ما وصلش تأكيد الدخول، جرّب تاني من التطبيق.';
+  }
+</script>
+</body>
+</html>
