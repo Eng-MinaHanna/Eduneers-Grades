@@ -803,6 +803,11 @@ if (typeof document !== 'undefined') {
       renderBulkGrid();
     } catch (e) { status.textContent = '❗ ' + e.message; }
   };
+  $('bulkSameToggle').onclick = () => {
+    const box = $('bulkSameBox');
+    box.hidden = !box.hidden;
+    $('bulkSameToggle').textContent = box.hidden ? 'إظهار: قيمة واحدة للكل' : 'إخفاء: قيمة واحدة للكل';
+  };
   $('bulkBtn').onclick = async () => {
     const status = $('bulkStatus'); status.hidden = false;
     const value = $('bulkValue').value;

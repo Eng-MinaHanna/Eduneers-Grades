@@ -237,7 +237,7 @@
         </div>
         <div class="card">
           <h2 class="dash-title">🎯 درجات للكل مرة واحدة</h2>
-          <p class="hint">اختار النوع والتاسك والقيمة، وهتتسجل لكل طلاب الجروب الحالي في الشيت الجماعي، والمزامنة توصلها للفردي.</p>
+          <p class="hint">اختار النوع والتاسك، وكل طالب ليه خانته بدرجته المختلفة، واحفظ الكل دفعة واحدة في الشيت الجماعي، والمزامنة توصلها للفردي.</p>
           <div class="bulk-grid">
             <label>النوع
               <select id="bulkComponent">
@@ -249,16 +249,17 @@
                 <option value="attendance">✅ حضور للكل (من 15)</option>
               </select></label>
             <label>التاسك <select id="bulkTask"></select></label>
-            <label>القيمة <input id="bulkValue" type="number" min="0" step="any"></label>
           </div>
-          <button id="bulkBtn" class="btn primary" type="button">تطبيق القيمة على كل الطلاب</button>
-          <p id="bulkStatus" class="hint" hidden></p>
-          <hr>
-          <h3>درجة لكل طالب دفعة واحدة</h3>
-          <p class="hint">نفس النوع والتاسك اللي فوق، بس كل طالب ليه خانته ودرجته، واحفظ الكل بزرار واحد.</p>
           <div id="bulkGrid" class="bulk-student-grid"></div>
           <button id="bulkGridBtn" class="btn primary" type="button">💾 حفظ درجات كل الطلاب</button>
           <p id="bulkGridStatus" class="hint" hidden></p>
+          <hr>
+          <button id="bulkSameToggle" class="btn ghost" type="button">إظهار: قيمة واحدة للكل</button>
+          <div id="bulkSameBox" hidden>
+            <label>القيمة الموحدة <input id="bulkValue" type="number" min="0" step="any"></label>
+            <button id="bulkBtn" class="btn" type="button">تطبيق القيمة على كل الطلاب</button>
+            <p id="bulkStatus" class="hint" hidden></p>
+          </div>
         </div>
       </div>
       <div class="card">
