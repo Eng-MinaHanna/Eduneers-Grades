@@ -87,15 +87,12 @@ if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
   let tokenClient = null, accessToken = null, tokenWaiters = [];
   let students = [], mode = 'task', currentTask = 1, currentStudent = null, showGroups = false, quickFilter = 'all';
-  let me = null, groups = [], currentGroup = null, sessionToken = null;
+  let me = null, groups = [], currentGroup = null, sessionToken = null, onlineTasks = [];
   let studentFilesMap = {};
   const ADMIN_ROLES = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'];
   const WRITE_ROLES = ['Owner', 'CO-Founder', 'Team Manager'];
   const canEdit = () => me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
-  function isOnlineTask(task) {
-    return !!(currentGroup && Array.isArray(currentGroup.onlineTasks)
-      && currentGroup.onlineTasks.includes(task));
-  }
+  function isOnlineTask(task) { return onlineTasks.includes(task); }
   function sumOf(student, task) { return taskSum(student.tasks[task], isOnlineTask(task)); }
   const isAdmin = () => me && ADMIN_ROLES.includes(me.role);
   const saveTimers = {}, saveSeq = {};
@@ -131,7 +128,7 @@ if (typeof document !== 'undefined') {
       students = parseStudents(data.values || []);
       if (!students.length) throw new Error('ما لقيناش طلاب في الشيت ده. اتأكد إن الرابط لشيت الجروب الصح وإن حسابك له صلاحية عليه.');
       if (!students.some((x) => x.code === currentStudent)) currentStudent = students[0].code;
-      renderAll(); updateEmptyState();
+      renderAll(); updateEmptyState(); writeOnlineConfigToSheet();
     } catch (e) {
       updateEmptyState();
       showError($('appError'), e.message + ' ');
@@ -211,10 +208,12 @@ if (typeof document !== 'undefined') {
       input.value = t[f.key] === '' ? '' : t[f.key];
       input.dataset.key = f.key;
       if (!canEdit()) input.disabled = true;
-      if (f.key === 'attendance' && isOnlineTask(task)) {
+      if (isOnlineTask(task)) {
         input.disabled = true;
-        input.placeholder = 'أونلاين';
-        box.querySelector('label').textContent = 'حضور 🌐 أونلاين (مش بيتحسب)';
+        if (f.key === 'attendance') {
+          input.placeholder = 'أونلاين';
+          box.querySelector('label').textContent = 'حضور 🌐 أونلاين (مش بيتحسب)';
+        }
       }
       box.appendChild(input);
       wrap.appendChild(box);
@@ -343,10 +342,10 @@ if (typeof document !== 'undefined') {
     if (showGroups) {
       TASK_GROUPS.forEach((g) => {
         box.appendChild(el('div', 'group-label', g.label));
-        g.tasks.forEach((t) => addChip(t, 'Task ' + t + (isOnlineTask(t) ? ' 🌐' : '')));
+        g.tasks.forEach((t) => addChip(t, 'Task ' + t + (isOnlineTask(t) ? ' 🌐 أونلاين' : '')));
       });
     } else {
-      for (let t = 1; t <= 17; t++) addChip(t, 'Task ' + t + (isOnlineTask(t) ? ' 🌐' : ''));
+      for (let t = 1; t <= 17; t++) addChip(t, 'Task ' + t + (isOnlineTask(t) ? ' 🌐 أونلاين' : ''));
     }
   }
   function renderStudentChips() {
@@ -395,21 +394,22 @@ if (typeof document !== 'undefined') {
     const btn = $('onlineToggle');
     btn.hidden = !mayMark;
     btn.textContent = isOnlineTask(currentTask)
-      ? '🌐 Task ' + currentTask + ' أونلاين — دوس للإلغاء'
-      : 'تحديد Task ' + currentTask + ' كمحاضرة أونلاين 🌐';
+      ? '↩️ إرجاع Task ' + currentTask + ' أوفلاين'
+      : '🌐 تحديد Task ' + currentTask + ' أونلاين (كل الجروبات)';
+    $('onlineNote').textContent = isOnlineTask(currentTask)
+      ? '🌐 المحاضرة دي أونلاين على كل الجروبات: إدخال الدرجات مقفول فيها، ودرجة الحضور مش بتتحسب.'
+      : 'التحديد بيطبق على كل الجروبات، وبمجرد ما تبقى أونلاين إدخال الدرجات فيها يتقفل والحضور ما يتحسبش.';
   }
   $('onlineToggle').onclick = async () => {
     if (!currentGroup || currentTask === 'pre') return;
-    const set = new Set(currentGroup.onlineTasks || []);
+    const set = new Set(onlineTasks);
     if (set.has(currentTask)) set.delete(currentTask); else set.add(currentTask);
     try {
-      const out = await backend('setOnlineTasks', {
-        letter: currentGroup.letter, onlineTasks: [...set],
-      });
-      currentGroup = out.group;
-      const idx = groups.findIndex((g) => g.letter === currentGroup.letter);
-      if (idx !== -1) groups[idx] = currentGroup;
+      const out = await backend('setOnlineTasks', { onlineTasks: [...set] });
+      onlineTasks = out.onlineTasks || [];
+      saveCache();
       await writeOnlineConfigToSheet();
+      renderGroupBar();
       renderAll();
     } catch (e) { alert(e.message); }
   };
@@ -429,7 +429,7 @@ if (typeof document !== 'undefined') {
       await sheetsFetch(currentGroup.sheetId + '/values/' +
         encodeURIComponent('إعدادات!A1') + '?valueInputOption=RAW', {
         method: 'PUT',
-        body: JSON.stringify({ values: [[JSON.stringify(currentGroup.onlineTasks || [])]] }),
+        body: JSON.stringify({ values: [[JSON.stringify(onlineTasks)]] }),
       });
     } catch (e) { /* الموقع شغال من السجل، والشيت يتظبط بعدين */ }
   }
@@ -484,7 +484,7 @@ if (typeof document !== 'undefined') {
 
   function saveCache() {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ me, groups, currentGroup }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ me, groups, currentGroup, onlineTasks }));
     } catch (e) { /* من غير كاش عادي */ }
   }
   function readCache() {
@@ -570,6 +570,13 @@ if (typeof document !== 'undefined') {
     } else {
       syncEl.textContent = '⚠️ المزامنة الفورية مش مربوطة';
       syncEl.className = 'sync-status warn';
+    }
+    const badge = $('onlineBadge');
+    if (badge) {
+      badge.hidden = !onlineTasks.length;
+      badge.textContent = onlineTasks.length
+        ? '🌐 محاضرات أونلاين: ' + onlineTasks.map((t) => 'Task ' + t).join('، ')
+        : '';
     }
     const maySetup = me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
     const noSheet = !currentGroup || !currentGroup.sheetId;
@@ -886,6 +893,7 @@ if (typeof document !== 'undefined') {
 
   async function afterLogin(data) {
     me = data.user;
+    if (Array.isArray(data.onlineTasks)) onlineTasks = data.onlineTasks;
     if (me.role === 'Cadre') {
       $('deniedText').textContent =
         'حسابك (' + me.email + ') دوره Cadre في Group ' + (me.group || '—') +
@@ -983,7 +991,7 @@ if (typeof document !== 'undefined') {
     const cache = readCache();
     if (cache && cache.me && cache.me.role !== 'Cadre') {
       // دخول فوري بالبيانات المحلية، والتحقق في الخلفية
-      me = cache.me; groups = cache.groups || []; currentGroup = cache.currentGroup || null;
+      me = cache.me; groups = cache.groups || []; currentGroup = cache.currentGroup || null; onlineTasks = cache.onlineTasks || [];
       $('userEmail').textContent = me.name + ' — ' + me.role + (canEdit() ? '' : ' (متابعة بس)');
       $('userEmail').hidden = false;
       $('refreshBtn').hidden = false;
