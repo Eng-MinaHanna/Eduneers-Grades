@@ -233,8 +233,3 @@ body.dark .online-badge{color:#5eead4}
 .notif-item{margin:4px 0;font-weight:800}
 #newStudentNames{width:100%;font-family:inherit;border:1px solid var(--border);
   border-radius:12px;padding:12px;background:var(--input);color:var(--text);margin-bottom:12px}
-@media print{
-  .topbar,.group-bar,#notifBar,.setup-actions{display:none !important}
-  body{background:#fff}
-  main{max-width:none}
-}

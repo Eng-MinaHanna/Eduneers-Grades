@@ -1071,25 +1071,6 @@ if (typeof document !== 'undefined') {
     try { await backend('markNotificationsRead'); } catch (e) { /* عادي */ }
   };
 
-  $('exportCsv').onclick = () => {
-    const stats = students.map(studentStats);
-    const head = ['الكود', 'اسم الطالب', 'متوسط الدرجات', 'الحضور %', 'تاسكات مرصودة', 'المستوى', 'معرض للخطر', 'أسباب الخطر'];
-    const rows = stats.map((x) => [
-      x.student.code, x.student.name,
-      x.avg === null ? '' : x.avg.toFixed(1),
-      x.att === null ? '' : Math.round(100 * x.att / 15),
-      x.recorded, x.level, x.reasons.length ? 'أيوه' : 'لأ', x.reasons.join(' + '),
-    ]);
-    const csv = '﻿' + [head, ...rows]
-      .map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\n');
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
-    a.download = 'درجات-' + (currentGroup ? 'Group-' + currentGroup.letter : 'الجروب') + '.csv';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-  $('printReport').onclick = () => window.print();
-
   async function createSpreadsheet(title, sheetTitles) {
     return sheetsFetch('', {
       method: 'POST',
