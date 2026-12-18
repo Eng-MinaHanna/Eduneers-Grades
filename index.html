@@ -111,35 +111,55 @@
       <p>محتاجين إذن جوجل للوصول لشيت الجروب عشان نقرأ ونكتب الدرجات.</p>
       <button id="authorizeBtn" class="btn primary" type="button">السماح بالوصول للشيتات</button>
     </div>
-    <div class="toolbar card">
-      <div class="mode-tabs" role="tablist">
-        <button id="modeTask" class="mode active" type="button">حسب التاسك</button>
-        <button id="modeStudent" class="mode" type="button">حسب الطالب</button>
-      </div>
-      <label class="search">
-        <span aria-hidden="true">🔍</span>
-        <input id="searchInput" type="search" placeholder="ابحث بالاسم أو الكود… مثال: K1 أو أحمد">
-      </label>
-    </div>
-
-    <div id="taskPicker" class="card">
-      <div class="picker-head">
-        <h2>اختر التاسك</h2>
-        <button id="toggleGroups" class="btn small ghost" type="button">إظهار المجموعات</button>
-      </div>
-      <div id="taskChips" class="chips"></div>
-      <div id="summary" class="summary"></div>
-    </div>
-
-    <div id="studentPicker" class="card" hidden>
-      <h2>اختر الطالب</h2>
-      <div id="studentChips" class="chips scroll"></div>
-    </div>
-
     <p id="appError" class="error card" hidden></p>
     <div id="loading" class="loading" hidden>⏳ جاري تحميل الدرجات من الشيت…</div>
-    <div id="list" class="list"></div>
-    <p id="emptyMsg" class="empty" hidden>مفيش نتائج مطابقة للبحث.</p>
+    <div class="grades-layout">
+      <aside class="side-col">
+        <div id="taskPicker" class="card">
+          <div class="picker-head">
+            <h2>اختر التاسك</h2>
+            <button id="toggleGroups" class="btn small ghost" type="button">إظهار المجموعات</button>
+          </div>
+          <div id="taskChips" class="chips"></div>
+          <div id="summary" class="summary"></div>
+        </div>
+        <div id="studentPicker" class="card" hidden>
+          <h2>اختر الطالب</h2>
+          <div id="studentChips" class="chips scroll"></div>
+        </div>
+      </aside>
+      <section class="center-col">
+        <div id="list" class="list"></div>
+        <p id="emptyMsg" class="empty" hidden>مفيش نتائج مطابقة للبحث.</p>
+      </section>
+      <aside class="side-col">
+        <div class="toolbar card side-toolbar">
+          <h2 class="side-title">البحث والفلترة</h2>
+          <div class="mode-tabs" role="tablist">
+            <button id="modeTask" class="mode active" type="button">حسب التاسك</button>
+            <button id="modeStudent" class="mode" type="button">حسب الطالب</button>
+          </div>
+          <label class="search">
+            <span aria-hidden="true">🔍</span>
+            <input id="searchInput" type="search" placeholder="ابحث بالاسم أو الكود… مثال: K1 أو أحمد">
+          </label>
+          <div class="filter-btns">
+            <button class="chip filter-chip active" type="button" data-filter="all">الكل</button>
+            <button class="chip filter-chip" type="button" data-filter="missing">الناقصين</button>
+            <button class="chip filter-chip" type="button" data-filter="risk">المعرضين للخطر</button>
+            <button class="chip filter-chip" type="button" data-filter="top">الأوائل</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="side-title">🏆 أوائل التاسك الحالي</h2>
+          <div id="sideTop"></div>
+        </div>
+        <div class="card">
+          <h2 class="side-title">⚠️ محتاجين متابعة</h2>
+          <div id="sideRisk"></div>
+        </div>
+      </aside>
+    </div>
     </div>
 
     <div id="dashboardPane" hidden>

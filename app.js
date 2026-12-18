@@ -85,7 +85,7 @@ if (typeof module !== 'undefined' && module.exports) {
 if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
   let tokenClient = null, accessToken = null, tokenWaiters = [];
-  let students = [], mode = 'task', currentTask = 1, currentStudent = null, showGroups = false;
+  let students = [], mode = 'task', currentTask = 1, currentStudent = null, showGroups = false, quickFilter = 'all';
   let me = null, groups = [], currentGroup = null, sessionToken = null;
   let studentFilesMap = {};
   const ADMIN_ROLES = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'];
@@ -270,8 +270,36 @@ if (typeof document !== 'undefined') {
   }
   function filtered() {
     const q = $('searchInput').value.trim().toLowerCase();
-    if (!q) return students;
-    return students.filter((s) => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q));
+    return students.filter((s) => {
+      if (q && !s.name.toLowerCase().includes(q) && !s.code.toLowerCase().includes(q)) return false;
+      if (quickFilter === 'missing' && currentTask !== 'pre') return s.tasks[currentTask].main === '';
+      if (quickFilter === 'top' && currentTask !== 'pre') {
+        return s.tasks[currentTask].main !== '' && taskSum(s.tasks[currentTask]) >= 85;
+      }
+      if (quickFilter === 'risk') return studentStats(s).reasons.length > 0;
+      return true;
+    });
+  }
+  function renderSideInsights() {
+    const topBox = $('sideTop'), riskBox = $('sideRisk');
+    if (!topBox || !students.length) return;
+    if (currentTask === 'pre') {
+      topBox.innerHTML = '<p class="hint">اختار تاسك عشان تشوف أوائله.</p>';
+    } else {
+      const top = students.filter((s) => s.tasks[currentTask].main !== '')
+        .sort((a, b) => taskSum(b.tasks[currentTask]) - taskSum(a.tasks[currentTask])).slice(0, 5);
+      topBox.innerHTML = top.map((s, i) => `
+        <div class="top-risk-row"><span class="risk-rank">${i + 1}</span>
+          <span class="risk-name">${s.name}</span>
+          <b class="risk-score">${taskSum(s.tasks[currentTask])}</b></div>`).join('')
+        || '<p class="hint">لسه مفيش درجات في التاسك ده.</p>';
+    }
+    const risk = students.map(studentStats).filter((x) => x.reasons.length)
+      .sort((a, b) => (a.avg ?? 999) - (b.avg ?? 999)).slice(0, 5);
+    riskBox.innerHTML = risk.map((x) => `
+      <div class="top-risk-row"><span class="risk-name">${x.student.name}</span>
+        <b class="risk-avg">${x.avg === null ? '—' : x.avg.toFixed(0)}</b></div>`).join('')
+      || '<p class="hint">مفيش طلاب محتاجين متابعة 🎉</p>';
   }
   function renderSummary() {
     const box = $('summary'); box.innerHTML = '';
@@ -343,6 +371,7 @@ if (typeof document !== 'undefined') {
     $('taskPicker').hidden = mode !== 'task';
     $('studentPicker').hidden = mode !== 'student';
     if (mode === 'task') { renderTaskChips(); renderSummary(); } else renderStudentChips();
+    renderSideInsights();
     renderList();
   }
   $('modeTask').onclick = () => { mode = 'task'; renderAll(); };
@@ -353,6 +382,15 @@ if (typeof document !== 'undefined') {
     renderTaskChips();
   };
   $('searchInput').addEventListener('input', () => { if (mode === 'student') renderStudentChips(); renderList(); });
+  document.querySelectorAll('.filter-chip').forEach((btn) => {
+    btn.onclick = () => {
+      quickFilter = btn.dataset.filter;
+      document.querySelectorAll('.filter-chip').forEach((b) =>
+        b.classList.toggle('active', b === btn));
+      if (mode !== 'task') { mode = 'task'; }
+      renderAll();
+    };
+  });
   $('refreshBtn').onclick = loadData;
 
   /* ---------- الدخول والصلاحيات ----------
@@ -553,7 +591,7 @@ if (typeof document !== 'undefined') {
     $('gradesPane').hidden = which !== 'grades';
     $('linksPane').hidden = which !== 'links';
     $('dashboardPane').hidden = which !== 'dashboard';
-    document.body.classList.toggle('wide', which === 'dashboard');
+    document.body.classList.add('wide');
     if (which === 'links') {
       $('studentCodePreview').textContent = codePreview();
       loadStudentFiles().then(() => validateAllStudentFiles());
@@ -757,6 +795,7 @@ if (typeof document !== 'undefined') {
     $('refreshBtn').hidden = false;
     $('logoutBtn').hidden = false;
     $('topTabs').hidden = false;
+    document.body.classList.add('wide');
     showView('appView');
     if (isAdmin()) {
       try { groups = (await backend('listGroups')).groups; }
@@ -846,6 +885,7 @@ if (typeof document !== 'undefined') {
       $('refreshBtn').hidden = false;
       $('logoutBtn').hidden = false;
       $('topTabs').hidden = false;
+      document.body.classList.add('wide');
       showView('appView');
       renderGroupBar();
       ensureSheetsToken(false).then((ok) => {
