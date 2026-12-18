@@ -142,3 +142,4 @@ body.dark .kpi b{color:#a5b4fc}
 .risk-avg{margin-inline-start:auto;font-weight:800;color:var(--err)}
 .reason{font-size:12px;font-weight:800;background:var(--input);border:1px solid var(--border);
   border-radius:999px;padding:3px 10px;color:var(--warn)}
+.setup-actions{display:flex;gap:10px;flex-wrap:wrap}

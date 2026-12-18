@@ -152,9 +152,21 @@ if (typeof document !== 'undefined') {
             method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({ code: student.code, fileId: studentFilesMap[student.code] || '' }),
           });
-          const out = await res.json();
-          if (!out.ok) syncNote = ' (المزامنة الفورية ما ردتش، هتوصل بالمزامنة الدورية)';
-        } catch (e) { syncNote = ' (المزامنة الفورية ما ردتش، هتوصل بالمزامنة الدورية)'; }
+          const text = await res.text();
+          let out = null;
+          try { out = JSON.parse(text); } catch (e) { /* رد HTML مش JSON */ }
+          if (!out) {
+            syncNote = ' (رابط المزامنة بيرد بصفحة جوجل مش بنتيجة: غالباً النشر مش Anyone أو النسخة قديمة)';
+          } else if (!out.ok) {
+            const reasons = {
+              unknown_student: 'الشيت ما يعرفش كود الطالب ده',
+              not_in_sheet: 'الطالب مش موجود في الشيت الجماعي',
+              busy: 'المزامنة مشغولة، هتوصل بالمزامنة الدورية',
+              server_error: 'خطأ في سكربت الشيت نفسه',
+            };
+            syncNote = ' (المزامنة الفورية: ' + (reasons[out.error] || out.error || 'رد غير معروف') + ')';
+          }
+        } catch (e) { syncNote = ' (مش قادر أوصل لرابط المزامنة أصلاً، اتأكد إنه بينتهي بـ /exec)'; }
       }
       if (saveSeq[key] === seq) {
         stateEl.textContent = '✓ اتحفظ' + syncNote;
@@ -483,6 +495,30 @@ if (typeof document !== 'undefined') {
     renderGroupBar();
     loadStudentFiles();
     if (currentGroup && currentGroup.sheetId) loadData();
+  };
+  $('testSyncBtn').onclick = async () => {
+    const url = $('syncUrlInput').value.trim() || (currentGroup && currentGroup.syncUrl) || '';
+    const box = $('syncTestResult');
+    box.hidden = false;
+    if (!url) { box.textContent = '❗ مفيش رابط مزامنة مكتوب أصلاً.'; return; }
+    box.textContent = '⏳ بنختبر رابط المزامنة…';
+    try {
+      const res = await fetch(url);
+      const text = await res.text();
+      let out = null;
+      try { out = JSON.parse(text); } catch (e) { /* HTML */ }
+      if (out && out.ok && out.service === 'group-k-sync') {
+        box.textContent = '✅ رابط المزامنة شغال وبيرد صح. لو الدرجة لسه مش بتوصل فوري، المشكلة في كود الطالب أو ملفه.';
+      } else if (out && out.service === 'eduneers-backend') {
+        box.textContent = '❗ ده رابط الـBackend بتاع المنظومة، مش رابط مزامنة الشيت. الصق رابط Web App بتاع سكربت الشيت الجماعي.';
+      } else if (!out) {
+        box.textContent = '❗ الرابط بيرد بصفحة جوجل مش بنتيجة. غالباً النشر مش مضبوط: لازم Execute as: Me وAccess: Anyone، وبأحدث نسخة من الكود (Deploy ← Manage deployments ← New version).';
+      } else {
+        box.textContent = '❗ الرد مش متوقع: ' + text.slice(0, 120);
+      }
+    } catch (e) {
+      box.textContent = '❗ مش قادر أوصل للرابط أصلاً. اتأكد إنه رابط /exec كامل وصح.';
+    }
   };
   $('sheetSetupForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();

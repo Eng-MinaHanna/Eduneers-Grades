@@ -74,7 +74,11 @@
           <input id="sheetUrlInput" type="url" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
         <label class="setup-field"><span>رابط المزامنة الفورية (اختياري)</span>
           <input id="syncUrlInput" type="url" dir="ltr" placeholder="https://script.google.com/macros/s/…/exec"></label>
-        <button class="btn primary" type="submit">حفظ وربط الشيت</button>
+        <div class="setup-actions">
+          <button class="btn primary" type="submit">حفظ وربط الشيت</button>
+          <button id="testSyncBtn" class="btn" type="button">اختبار المزامنة الفورية</button>
+        </div>
+        <p id="syncTestResult" class="hint" hidden></p>
         <p id="sheetSetupError" class="error" hidden></p>
       </form>
     </div>
