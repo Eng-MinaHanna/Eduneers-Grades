@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>درجات Group K</title>
+<meta name="description" content="واجهة سهلة لإدخال درجات طلاب Diploma Group K مربوطة بالشيت الجماعي وملفات الطلاب الفردية.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="config.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">🎓</div>
+    <div>
+      <h1>درجات Group K</h1>
+      <p>Diploma sheets — إدخال سريع ومربوط بالشيتات</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="userEmail" class="user-email" hidden></span>
+    <button id="themeBtn" class="btn ghost" type="button" title="الوضع الليلي">🌙</button>
+    <button id="refreshBtn" class="btn ghost" type="button" hidden>↻ تحديث</button>
+    <button id="logoutBtn" class="btn ghost" type="button" hidden>خروج</button>
+  </div>
+</header>
+
+<main>
+  <!-- شاشة الدخول -->
+  <section id="loginView" class="login-card">
+    <div class="login-emoji" aria-hidden="true">📊</div>
+    <h2>أهلاً بيك</h2>
+    <p>سجّل دخول بحساب جوجل اللي له صلاحية على شيتات Group K،
+       وهتلاقي درجات الـ57 طالب جاهزة للتعديل، وكل تعديل يوصل للجماعي وملف الطالب فوراً.</p>
+    <button id="loginBtn" class="btn primary big" type="button">تسجيل الدخول بجوجل</button>
+    <p id="loginError" class="error" hidden></p>
+    <p class="hint">الموقع مش بيخزن درجات عنده؛ بيقرأ ويكتب في شيتاتك على Google Drive بس.</p>
+  </section>
+
+  <!-- التطبيق -->
+  <section id="appView" hidden>
+    <div class="toolbar card">
+      <div class="mode-tabs" role="tablist">
+        <button id="modeTask" class="mode active" type="button">حسب التاسك</button>
+        <button id="modeStudent" class="mode" type="button">حسب الطالب</button>
+      </div>
+      <label class="search">
+        <span aria-hidden="true">🔍</span>
+        <input id="searchInput" type="search" placeholder="ابحث بالاسم أو الكود… مثال: K1 أو أحمد">
+      </label>
+    </div>
+
+    <div id="taskPicker" class="card">
+      <div class="picker-head">
+        <h2>اختر التاسك</h2>
+        <button id="toggleGroups" class="btn small ghost" type="button">إظهار المجموعات</button>
+      </div>
+      <div id="taskChips" class="chips"></div>
+      <div id="summary" class="summary"></div>
+    </div>
+
+    <div id="studentPicker" class="card" hidden>
+      <h2>اختر الطالب</h2>
+      <div id="studentChips" class="chips scroll"></div>
+    </div>
+
+    <p id="appError" class="error card" hidden></p>
+    <div id="loading" class="loading" hidden>⏳ جاري تحميل الدرجات من الشيت…</div>
+    <div id="list" class="list"></div>
+    <p id="emptyMsg" class="empty" hidden>مفيش نتائج مطابقة للبحث.</p>
+  </section>
+</main>
+
+<footer>عدّل في الموقع بس، والجماعي وملف الطالب هيتحدثوا معاك لحظياً.</footer>
+<script src="app.js"></script>
+</body>
+</html>
