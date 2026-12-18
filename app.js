@@ -87,12 +87,13 @@ if (typeof document !== 'undefined') {
   const $ = (id) => document.getElementById(id);
   let tokenClient = null, accessToken = null, tokenWaiters = [];
   let students = [], mode = 'task', currentTask = 1, currentStudent = null, showGroups = false, quickFilter = 'all';
-  let me = null, groups = [], currentGroup = null, sessionToken = null, onlineTasks = [];
+  let me = null, groups = [], currentGroup = null, sessionToken = null, onlineTasks = [], cancelledTasks = [];
   let studentFilesMap = {};
   const ADMIN_ROLES = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'];
   const WRITE_ROLES = ['Owner', 'CO-Founder', 'Team Manager'];
   const canEdit = () => me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
   function isOnlineTask(task) { return onlineTasks.includes(task); }
+  function isCancelledTask(task) { return cancelledTasks.includes(task); }
   function sumOf(student, task) { return taskSum(student.tasks[task], isOnlineTask(task)); }
   const isAdmin = () => me && ADMIN_ROLES.includes(me.role);
   const saveTimers = {}, saveSeq = {};
@@ -208,7 +209,7 @@ if (typeof document !== 'undefined') {
       input.value = t[f.key] === '' ? '' : t[f.key];
       input.dataset.key = f.key;
       if (!canEdit()) input.disabled = true;
-      if (isOnlineTask(task)) {
+      if (isOnlineTask(task) || isCancelledTask(task)) {
         input.disabled = true;
         if (f.key === 'attendance') {
           input.placeholder = 'أونلاين';
@@ -250,7 +251,7 @@ if (typeof document !== 'undefined') {
     const right = el('div');
     right.appendChild(el('span', 'save-state', ''));
     right.appendChild(document.createTextNode(' '));
-    right.appendChild(el('span', 'sum-badge', 'المجموع ' + sumOf(student, task) + (isOnlineTask(task) ? ' 🌐 أونلاين' : '')));
+    right.appendChild(el('span', 'sum-badge', isCancelledTask(task) ? '🚫 التاسك ملغي' : 'المجموع ' + sumOf(student, task) + (isOnlineTask(task) ? ' 🌐 أونلاين' : '')));
     head.appendChild(right);
     card.appendChild(head);
     card.appendChild(fieldsGrid(student, task));
@@ -342,10 +343,10 @@ if (typeof document !== 'undefined') {
     if (showGroups) {
       TASK_GROUPS.forEach((g) => {
         box.appendChild(el('div', 'group-label', g.label));
-        g.tasks.forEach((t) => addChip(t, 'Task ' + t + (isOnlineTask(t) ? ' 🌐 أونلاين' : '')));
+        g.tasks.forEach((t) => addChip(t, 'Task ' + t + (isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : '')));
       });
     } else {
-      for (let t = 1; t <= 17; t++) addChip(t, 'Task ' + t + (isOnlineTask(t) ? ' 🌐 أونلاين' : ''));
+      for (let t = 1; t <= 17; t++) addChip(t, 'Task ' + t + (isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : ''));
     }
   }
   function renderStudentChips() {
@@ -390,15 +391,22 @@ if (typeof document !== 'undefined') {
     const box = $('onlineBox');
     if (!box) return;
     const mayMark = me && (me.role === 'Owner' || me.role === 'Team Manager');
-    box.hidden = !(mode === 'task' && currentTask !== 'pre' && (mayMark || isOnlineTask(currentTask)));
+    box.hidden = !(mode === 'task' && currentTask !== 'pre' && (mayMark || isOnlineTask(currentTask) || isCancelledTask(currentTask)));
     const btn = $('onlineToggle');
     btn.hidden = !mayMark;
     btn.textContent = isOnlineTask(currentTask)
       ? '↩️ إرجاع Task ' + currentTask + ' أوفلاين'
       : '🌐 تحديد Task ' + currentTask + ' أونلاين (كل الجروبات)';
-    $('onlineNote').textContent = isOnlineTask(currentTask)
-      ? '🌐 المحاضرة دي أونلاين على كل الجروبات: إدخال الدرجات مقفول فيها، ودرجة الحضور مش بتتحسب.'
-      : 'التحديد بيطبق على كل الجروبات، وبمجرد ما تبقى أونلاين إدخال الدرجات فيها يتقفل والحضور ما يتحسبش.';
+    const cancelBtn = $('cancelToggle');
+    cancelBtn.hidden = !mayMark;
+    cancelBtn.textContent = isCancelledTask(currentTask)
+      ? '↩️ عدم إلغاء Task ' + currentTask
+      : '🚫 إلغاء Task ' + currentTask + ' (كل الجروبات)';
+    $('onlineNote').textContent = isCancelledTask(currentTask)
+      ? '🚫 التاسك ده ملغي على كل الجروبات: إدخال الدرجات مقفول، ومش بيتحسب في أي متوسط أو متابعة.'
+      : isOnlineTask(currentTask)
+        ? '🌐 المحاضرة دي أونلاين على كل الجروبات: إدخال الدرجات مقفول فيها، ودرجة الحضور مش بتتحسب.'
+        : 'الأونلاين والإلغاء بيطبقوا على كل الجروبات. الأونلاين يقفل الإدخال والحضور ما يتحسبش، والإلغاء يشيل التاسك من كل الحسابات.';
   }
   $('onlineToggle').onclick = async () => {
     if (!currentGroup || currentTask === 'pre') return;
@@ -407,6 +415,20 @@ if (typeof document !== 'undefined') {
     try {
       const out = await backend('setOnlineTasks', { onlineTasks: [...set] });
       onlineTasks = out.onlineTasks || [];
+      saveCache();
+      await writeOnlineConfigToSheet();
+      renderGroupBar();
+      renderAll();
+    } catch (e) { alert(e.message); }
+  };
+  $('cancelToggle').onclick = async () => {
+    if (!currentGroup || currentTask === 'pre') return;
+    const set = new Set(cancelledTasks);
+    if (set.has(currentTask)) set.delete(currentTask); else set.add(currentTask);
+    try {
+      const out = await backend('setCancelledTasks', { cancelledTasks: [...set] });
+      cancelledTasks = out.cancelledTasks || [];
+      if (Array.isArray(out.onlineTasks)) onlineTasks = out.onlineTasks;
       saveCache();
       await writeOnlineConfigToSheet();
       renderGroupBar();
@@ -427,9 +449,9 @@ if (typeof document !== 'undefined') {
         });
       }
       await sheetsFetch(currentGroup.sheetId + '/values/' +
-        encodeURIComponent('إعدادات!A1') + '?valueInputOption=RAW', {
+        encodeURIComponent('إعدادات!A1:A2') + '?valueInputOption=RAW', {
         method: 'PUT',
-        body: JSON.stringify({ values: [[JSON.stringify(onlineTasks)]] }),
+        body: JSON.stringify({ values: [[JSON.stringify(onlineTasks)], [JSON.stringify(cancelledTasks)]] }),
       });
     } catch (e) { /* الموقع شغال من السجل، والشيت يتظبط بعدين */ }
   }
@@ -484,7 +506,7 @@ if (typeof document !== 'undefined') {
 
   function saveCache() {
     try {
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ me, groups, currentGroup, onlineTasks }));
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ me, groups, currentGroup, onlineTasks, cancelledTasks }));
     } catch (e) { /* من غير كاش عادي */ }
   }
   function readCache() {
@@ -573,10 +595,11 @@ if (typeof document !== 'undefined') {
     }
     const badge = $('onlineBadge');
     if (badge) {
-      badge.hidden = !onlineTasks.length;
-      badge.textContent = onlineTasks.length
-        ? '🌐 محاضرات أونلاين: ' + onlineTasks.map((t) => 'Task ' + t).join('، ')
-        : '';
+      const parts = [];
+      if (onlineTasks.length) parts.push('🌐 أونلاين: ' + onlineTasks.map((t) => 'Task ' + t).join('، '));
+      if (cancelledTasks.length) parts.push('🚫 ملغي: ' + cancelledTasks.map((t) => 'Task ' + t).join('، '));
+      badge.hidden = !parts.length;
+      badge.textContent = parts.join(' · ');
     }
     const maySetup = me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
     const noSheet = !currentGroup || !currentGroup.sheetId;
@@ -694,7 +717,7 @@ if (typeof document !== 'undefined') {
   function studentStats(st) {
     const recorded = [];
     for (let t = 1; t <= 17; t++) {
-      if (st.tasks[t].main !== '') recorded.push({ task: t, data: st.tasks[t] });
+      if (st.tasks[t].main !== '' && !isCancelledTask(t)) recorded.push({ task: t, data: st.tasks[t] });
     }
     const avg = recorded.length
       ? recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task)), 0) / recorded.length : null;
@@ -704,9 +727,9 @@ if (typeof document !== 'undefined') {
     const reasons = [];
     if (avg !== null && avg < 50) reasons.push('درجات قليلة');
     if (att !== null && att < 8) reasons.push('حضور قليل');
-    if (17 - recorded.length >= 10) reasons.push('تاسكات ناقصة');
+    if ((17 - cancelledTasks.length) - recorded.length >= 10) reasons.push('تاسكات ناقصة');
     const level = avg === null ? '—' : avg >= 85 ? 'ممتاز' : avg >= 70 ? 'جيد' : avg >= 50 ? 'مقبول' : 'ضعيف';
-    return { student: st, recorded: recorded.length, missing: 17 - recorded.length, avg, att, reasons, level };
+    return { student: st, recorded: recorded.length, missing: (17 - cancelledTasks.length) - recorded.length, avg, att, reasons, level };
   }
   function renderDashboard() {
     const stats = students.map(studentStats);
@@ -716,7 +739,7 @@ if (typeof document !== 'undefined') {
     const attPct = withAvg.length
       ? Math.round(100 * withAvg.reduce((sum, x) => sum + (x.att || 0), 0) / withAvg.length / 15) : 0;
     const recordedPct = students.length
-      ? Math.round(100 * stats.reduce((sum, x) => sum + x.recorded, 0) / (students.length * 17)) : 0;
+      ? Math.round(100 * stats.reduce((sum, x) => sum + x.recorded, 0) / (students.length * Math.max(1, 17 - cancelledTasks.length))) : 0;
     const atRisk = stats.filter((x) => x.reasons.length)
       .sort((a, b) => (a.avg ?? 999) - (b.avg ?? 999));
     const riskPct = students.length ? Math.round(100 * atRisk.length / students.length) : 0;
@@ -763,7 +786,7 @@ if (typeof document !== 'undefined') {
 
     const taskAvgs = [];
     for (let t = 1; t <= 17; t++) {
-      const vals = students.filter((st) => st.tasks[t].main !== '').map((st) => sumOf(st, t));
+      const vals = isCancelledTask(t) ? [] : students.filter((st) => st.tasks[t].main !== '').map((st) => sumOf(st, t));
       taskAvgs.push(vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null);
     }
     const pts = taskAvgs.map((avg, i) => avg === null ? null
@@ -894,6 +917,7 @@ if (typeof document !== 'undefined') {
   async function afterLogin(data) {
     me = data.user;
     if (Array.isArray(data.onlineTasks)) onlineTasks = data.onlineTasks;
+    if (Array.isArray(data.cancelledTasks)) cancelledTasks = data.cancelledTasks;
     if (me.role === 'Cadre') {
       $('deniedText').textContent =
         'حسابك (' + me.email + ') دوره Cadre في Group ' + (me.group || '—') +
@@ -991,7 +1015,7 @@ if (typeof document !== 'undefined') {
     const cache = readCache();
     if (cache && cache.me && cache.me.role !== 'Cadre') {
       // دخول فوري بالبيانات المحلية، والتحقق في الخلفية
-      me = cache.me; groups = cache.groups || []; currentGroup = cache.currentGroup || null; onlineTasks = cache.onlineTasks || [];
+      me = cache.me; groups = cache.groups || []; currentGroup = cache.currentGroup || null; onlineTasks = cache.onlineTasks || []; cancelledTasks = cache.cancelledTasks || [];
       $('userEmail').textContent = me.name + ' — ' + me.role + (canEdit() ? '' : ' (متابعة بس)');
       $('userEmail').hidden = false;
       $('refreshBtn').hidden = false;
