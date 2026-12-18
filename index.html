@@ -20,6 +20,11 @@
       <p>Diploma sheets — إدخال سريع حسب الجروب</p>
     </div>
   </div>
+  <nav id="topTabs" class="top-tabs" role="tablist" hidden>
+    <button id="mainTabGrades" class="top-tab active" type="button">📊 الدرجات</button>
+    <button id="mainTabLinks" class="top-tab" type="button">🔗 الربط</button>
+    <button id="mainTabDashboard" class="top-tab" type="button">📈 لوحة المتابعة</button>
+  </nav>
   <div class="top-actions">
     <span id="userEmail" class="user-email" hidden></span>
     <button id="themeBtn" class="btn ghost" type="button" title="الوضع الليلي">🌙</button>
@@ -57,9 +62,13 @@
         <select id="groupSelect" class="group-select" hidden></select>
         <span id="groupLabel" class="group-label-big" hidden></span>
         <span id="syncStatus" class="sync-status"></span>
-        <button id="toggleSheetSetup" class="btn small ghost" type="button">إظهار إعدادات الشيت</button>
       </div>
-      <form id="sheetSetupForm" class="sheet-setup" hidden>
+    </div>
+
+    <div id="linksPane" hidden>
+    <div class="card">
+      <div class="group-bar-head"><h2>ربط الشيت الجماعي والمزامنة</h2></div>
+      <form id="sheetSetupForm" class="sheet-setup">
         <p id="sheetSetupHint" class="hint"></p>
         <label class="setup-field"><span>رابط الشيت الجماعي</span>
           <input id="sheetUrlInput" type="url" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
@@ -69,13 +78,6 @@
         <p id="sheetSetupError" class="error" hidden></p>
       </form>
     </div>
-
-    <div class="main-tabs card" role="tablist">
-      <button id="mainTabGrades" class="mode active" type="button">📊 الدرجات</button>
-      <button id="mainTabLinks" class="mode" type="button">🔗 اللينكات الفردية</button>
-    </div>
-
-    <div id="linksPane" hidden>
     <div class="card">
       <div class="group-bar-head">
         <h2>ملفات الطلاب الفردية</h2>
@@ -134,6 +136,24 @@
     <div id="loading" class="loading" hidden>⏳ جاري تحميل الدرجات من الشيت…</div>
     <div id="list" class="list"></div>
     <p id="emptyMsg" class="empty" hidden>مفيش نتائج مطابقة للبحث.</p>
+    </div>
+
+    <div id="dashboardPane" hidden>
+      <div id="kpiGrid" class="kpi-grid"></div>
+      <div class="dash-grid">
+        <div class="card">
+          <h2 class="dash-title">توزيع المستوى</h2>
+          <div id="levelChart"></div>
+        </div>
+        <div class="card">
+          <h2 class="dash-title">⚠️ الطلاب المعرضين للخطر</h2>
+          <div id="atRiskList"></div>
+        </div>
+      </div>
+      <div class="card">
+        <h2 class="dash-title">متوسط كل تاسك</h2>
+        <div id="taskChart"></div>
+      </div>
     </div>
   </section>
 </main>

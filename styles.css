@@ -114,3 +114,31 @@ body.dark .group-label-big{color:#a5b4fc}
 .sync-status.ok{color:var(--ok)} .sync-status.warn{color:var(--warn)}
 .file-status{font-weight:800;font-size:14px}
 .file-status.ok{color:var(--ok)} .file-status.bad{color:var(--err)} .file-status.wait{color:var(--muted)}
+.top-tabs{display:flex;gap:6px;background:rgba(255,255,255,.16);padding:5px;border-radius:999px;flex-wrap:wrap;justify-content:center}
+.top-tab{font-family:inherit;font-weight:800;border:none;background:transparent;color:#fff;
+  padding:9px 20px;border-radius:999px;cursor:pointer;font-size:15px}
+.top-tab.active{background:#fff;color:var(--primary)}
+@media (max-width:900px){.topbar{flex-wrap:wrap}.top-tabs{order:3;width:100%}.top-tab{flex:1;padding:9px 6px}}
+.kpi-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);
+  box-shadow:var(--shadow);padding:20px;text-align:center}
+.kpi b{display:block;font-size:34px;color:var(--primary);line-height:1.1}
+body.dark .kpi b{color:#a5b4fc}
+.kpi span{color:var(--muted);font-weight:800;font-size:14px}
+.kpi.warn b{color:var(--warn)} .kpi.bad b{color:var(--err)} .kpi.good b{color:var(--ok)}
+.dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:820px){.dash-grid{grid-template-columns:1fr}}
+.dash-title{margin:0 0 16px;font-size:19px}
+.bar-row{display:grid;grid-template-columns:110px 1fr 44px;align-items:center;gap:10px;margin-bottom:12px;font-weight:800}
+.bar-track{background:var(--input);border:1px solid var(--border);border-radius:999px;height:22px;overflow:hidden}
+.bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--primary),var(--accent));min-width:2px}
+.bar-fill.excellent{background:linear-gradient(90deg,#16a34a,#0ea5a4)}
+.bar-fill.good{background:linear-gradient(90deg,#4f46e5,#7c3aed)}
+.bar-fill.pass{background:linear-gradient(90deg,#d97706,#f59e0b)}
+.bar-fill.fail{background:linear-gradient(90deg,#dc2626,#f97316)}
+.risk-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.risk-row:last-child{border-bottom:none}
+.risk-name{font-weight:800}
+.risk-avg{margin-inline-start:auto;font-weight:800;color:var(--err)}
+.reason{font-size:12px;font-weight:800;background:var(--input);border:1px solid var(--border);
+  border-radius:999px;padding:3px 10px;color:var(--warn)}

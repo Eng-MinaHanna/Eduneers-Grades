@@ -463,9 +463,8 @@ if (typeof document !== 'undefined') {
       syncEl.className = 'sync-status warn';
     }
     const maySetup = me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
-    $('toggleSheetSetup').hidden = !maySetup;
     const noSheet = !currentGroup || !currentGroup.sheetId;
-    $('sheetSetupForm').hidden = !(maySetup && noSheet);
+    $('sheetSetupForm').hidden = !maySetup;
     $('sheetSetupHint').textContent = noSheet
       ? 'شيت الجروب ده لسه مش مربوط. الصق رابط الشيت الجماعي مرة واحدة وهيتفتح على طول.'
       : 'تعديل رابط الشيت الجماعي أو رابط المزامنة الفورية للجروب ده.';
@@ -484,11 +483,6 @@ if (typeof document !== 'undefined') {
     renderGroupBar();
     loadStudentFiles();
     if (currentGroup && currentGroup.sheetId) loadData();
-  };
-  $('toggleSheetSetup').onclick = () => {
-    const form = $('sheetSetupForm');
-    form.hidden = !form.hidden;
-    $('toggleSheetSetup').textContent = form.hidden ? 'إظهار إعدادات الشيت' : 'إخفاء إعدادات الشيت';
   };
   $('sheetSetupForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -519,15 +513,82 @@ if (typeof document !== 'undefined') {
   function setMainTab(which) {
     $('mainTabGrades').classList.toggle('active', which === 'grades');
     $('mainTabLinks').classList.toggle('active', which === 'links');
+    $('mainTabDashboard').classList.toggle('active', which === 'dashboard');
     $('gradesPane').hidden = which !== 'grades';
     $('linksPane').hidden = which !== 'links';
+    $('dashboardPane').hidden = which !== 'dashboard';
     if (which === 'links') {
       $('studentCodePreview').textContent = codePreview();
       loadStudentFiles().then(() => validateAllStudentFiles());
     }
+    if (which === 'dashboard') renderDashboard();
   }
   $('mainTabGrades').onclick = () => setMainTab('grades');
   $('mainTabLinks').onclick = () => setMainTab('links');
+  $('mainTabDashboard').onclick = () => setMainTab('dashboard');
+
+  /* لوحة المتابعة: مؤشرات وتوزيع مستوى وطلاب معرضين للخطر */
+  function studentStats(st) {
+    const recorded = [];
+    for (let t = 1; t <= 17; t++) {
+      if (st.tasks[t].main !== '') recorded.push(st.tasks[t]);
+    }
+    const avg = recorded.length
+      ? recorded.reduce((sum, t) => sum + taskSum(t), 0) / recorded.length : null;
+    const att = recorded.length
+      ? recorded.reduce((sum, t) => sum + (Number(t.attendance) || 0), 0) / recorded.length : null;
+    const reasons = [];
+    if (avg !== null && avg < 50) reasons.push('درجات قليلة');
+    if (att !== null && att < 8) reasons.push('حضور قليل');
+    if (17 - recorded.length >= 10) reasons.push('تاسكات ناقصة كتير');
+    return { student: st, recorded: recorded.length, missing: 17 - recorded.length, avg, att, reasons };
+  }
+  function renderDashboard() {
+    const stats = students.map(studentStats);
+    const withAvg = stats.filter((x) => x.avg !== null);
+    const overall = withAvg.length
+      ? withAvg.reduce((sum, x) => sum + x.avg, 0) / withAvg.length : 0;
+    const recordedPct = students.length
+      ? Math.round(100 * stats.reduce((sum, x) => sum + x.recorded, 0) / (students.length * 17)) : 0;
+    const atRisk = stats.filter((x) => x.reasons.length)
+      .sort((a, b) => (a.avg ?? 999) - (b.avg ?? 999));
+    const kpi = (v, label, cls) =>
+      `<div class="kpi ${cls || ''}"><b>${v}</b><span>${label}</span></div>`;
+    $('kpiGrid').innerHTML =
+      kpi(students.length, 'طالب في الجروب') +
+      kpi(overall ? overall.toFixed(1) : '—', 'متوسط الدرجات') +
+      kpi(recordedPct + '%', 'نسبة التاسكات المرصودة') +
+      kpi(atRisk.length, 'طالب معرض للخطر', atRisk.length ? 'bad' : 'good');
+    const levels = [
+      ['ممتاز', 'excellent', withAvg.filter((x) => x.avg >= 85).length],
+      ['جيد', 'good', withAvg.filter((x) => x.avg >= 70 && x.avg < 85).length],
+      ['مقبول', 'pass', withAvg.filter((x) => x.avg >= 50 && x.avg < 70).length],
+      ['ضعيف', 'fail', withAvg.filter((x) => x.avg < 50).length],
+    ];
+    const maxLevel = Math.max(1, ...levels.map((l) => l[2]));
+    $('levelChart').innerHTML = levels.map(([label, cls, n]) => `
+      <div class="bar-row"><span>${label}</span>
+        <div class="bar-track"><div class="bar-fill ${cls}" style="width:${100 * n / maxLevel}%"></div></div>
+        <span>${n}</span></div>`).join('');
+    $('atRiskList').innerHTML = atRisk.length ? atRisk.slice(0, 10).map((x) => `
+      <div class="risk-row">
+        <span class="risk-name">${x.student.name}</span>
+        <span class="code">${x.student.code}</span>
+        ${x.reasons.map((r) => `<span class="reason">${r}</span>`).join('')}
+        <span class="risk-avg">${x.avg === null ? '—' : x.avg.toFixed(1)}</span>
+      </div>`).join('')
+      : '<p class="hint">مفيش طلاب معرضين للخطر حالياً 🎉</p>';
+    const taskAvgs = [];
+    for (let t = 1; t <= 17; t++) {
+      const vals = students.filter((st) => st.tasks[t].main !== '').map((st) => taskSum(st.tasks[t]));
+      taskAvgs.push([t, vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null]);
+    }
+    $('taskChart').innerHTML = taskAvgs.map(([t, avg]) => `
+      <div class="bar-row"><span>Task ${t}</span>
+        <div class="bar-track"><div class="bar-fill ${avg !== null && avg < 50 ? 'fail' : ''}"
+          style="width:${avg === null ? 0 : Math.min(100, avg)}%"></div></div>
+        <span>${avg === null ? '—' : avg.toFixed(0)}</span></div>`).join('');
+  }
   $('checkStudentFiles').onclick = () => validateAllStudentFiles(true);
 
   /* فحص رابط الملف الفردي: نفتح الملف ونتأكد إن كود الطالب اللي جواه
@@ -637,6 +698,7 @@ if (typeof document !== 'undefined') {
     $('userEmail').hidden = false;
     $('refreshBtn').hidden = false;
     $('logoutBtn').hidden = false;
+    $('topTabs').hidden = false;
     showView('appView');
     if (isAdmin()) {
       try { groups = (await backend('listGroups')).groups; }
@@ -663,6 +725,7 @@ if (typeof document !== 'undefined') {
     $('logoutBtn').hidden = true;
     $('refreshBtn').hidden = true;
     $('userEmail').hidden = true;
+    $('topTabs').hidden = true;
     showView('loginView');
     initGoogleButton();
     showError($('loginError'), message || ACCOUNT_PROBLEM);
@@ -724,6 +787,7 @@ if (typeof document !== 'undefined') {
       $('userEmail').hidden = false;
       $('refreshBtn').hidden = false;
       $('logoutBtn').hidden = false;
+      $('topTabs').hidden = false;
       showView('appView');
       renderGroupBar();
       ensureSheetsToken(false).then((ok) => {
