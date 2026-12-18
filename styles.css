@@ -108,3 +108,9 @@ body.dark .group-label-big{color:#a5b4fc}
 .student-file-row{display:flex;align-items:center;gap:14px;background:var(--input);
   border:1px solid var(--border);border-radius:12px;padding:10px 14px}
 .student-file-row .btn{margin-inline-start:auto}
+.main-tabs{display:flex;gap:8px;padding:10px}
+.main-tabs .mode{flex:1;font-size:17px;padding:12px}
+.sync-status{font-size:13px;font-weight:800;color:var(--muted)}
+.sync-status.ok{color:var(--ok)} .sync-status.warn{color:var(--warn)}
+.file-status{font-weight:800;font-size:14px}
+.file-status.ok{color:var(--ok)} .file-status.bad{color:var(--err)} .file-status.wait{color:var(--muted)}

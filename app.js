@@ -144,7 +144,8 @@ if (typeof document !== 'undefined') {
     try {
       await writeRange(savePayload(student, task, currentGroup.sheetId));
       // ننده على الشيت نفسه يزامن الطالب للفردي فورياً
-      let syncNote = '';
+      let syncNote = currentGroup.syncUrl ? ''
+        : ' في الجماعي بس — رابط المزامنة الفورية مش مربوط، افتح إعدادات الشيت واربطه';
       if (currentGroup.syncUrl) {
         try {
           const res = await fetch(currentGroup.syncUrl, {
@@ -453,6 +454,14 @@ if (typeof document !== 'undefined') {
     } else if (currentGroup) {
       $('groupLabel').textContent = 'Group ' + currentGroup.letter;
     }
+    const syncEl = $('syncStatus');
+    if (currentGroup && currentGroup.syncUrl) {
+      syncEl.textContent = '⚡ المزامنة الفورية مربوطة';
+      syncEl.className = 'sync-status ok';
+    } else {
+      syncEl.textContent = '⚠️ المزامنة الفورية مش مربوطة';
+      syncEl.className = 'sync-status warn';
+    }
     const maySetup = me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
     $('toggleSheetSetup').hidden = !maySetup;
     const noSheet = !currentGroup || !currentGroup.sheetId;
@@ -507,13 +516,54 @@ if (typeof document !== 'undefined') {
   $('studentNumberInput').addEventListener('input', () => {
     $('studentCodePreview').textContent = codePreview();
   });
-  $('toggleStudentFiles').onclick = () => {
-    const pane = $('studentFilesPane');
-    pane.hidden = !pane.hidden;
-    $('toggleStudentFiles').textContent =
-      pane.hidden ? 'إظهار روابط الملفات الفردية' : 'إخفاء روابط الملفات الفردية';
-    if (!pane.hidden) { $('studentCodePreview').textContent = codePreview(); loadStudentFiles(); }
-  };
+  function setMainTab(which) {
+    $('mainTabGrades').classList.toggle('active', which === 'grades');
+    $('mainTabLinks').classList.toggle('active', which === 'links');
+    $('gradesPane').hidden = which !== 'grades';
+    $('linksPane').hidden = which !== 'links';
+    if (which === 'links') {
+      $('studentCodePreview').textContent = codePreview();
+      loadStudentFiles().then(() => validateAllStudentFiles());
+    }
+  }
+  $('mainTabGrades').onclick = () => setMainTab('grades');
+  $('mainTabLinks').onclick = () => setMainTab('links');
+  $('checkStudentFiles').onclick = () => validateAllStudentFiles(true);
+
+  /* فحص رابط الملف الفردي: نفتح الملف ونتأكد إن كود الطالب اللي جواه
+     (خلية C2) هو نفس الكود المسجل، غير كده علامة تعجب جنبه. */
+  const fileCheckCache = {};
+  async function validateStudentFile(f, force) {
+    const cacheKey = f.code + ':' + f.fileId;
+    if (!force && fileCheckCache[cacheKey]) return fileCheckCache[cacheKey];
+    let result;
+    if (!await ensureSheetsToken(false)) {
+      result = { ok: null, text: 'محتاج إذن الشيتات للفحص' };
+    } else {
+      try {
+        const data = await sheetsFetch(f.fileId + '/values/' + encodeURIComponent('A2:C2'));
+        const inside = String(((data.values || [])[0] || [])[2] || '').trim().toUpperCase();
+        if (inside === f.code) result = { ok: true, text: '✓ الرابط صح' };
+        else if (inside) result = { ok: false, text: '❗ ده ملف ' + inside + ' مش ' + f.code };
+        else result = { ok: false, text: '❗ الملف فاضي أو تركيبه مختلف' };
+      } catch (e) {
+        result = { ok: false, text: '❗ مش قادر أوصل للملف، الرابط غلط أو مفيش صلاحية' };
+      }
+    }
+    fileCheckCache[cacheKey] = result;
+    const elx = document.querySelector('.file-status[data-code="' + f.code + '"]');
+    if (elx) {
+      elx.textContent = result.text;
+      elx.className = 'file-status ' + (result.ok === true ? 'ok' : result.ok === false ? 'bad' : 'wait');
+    }
+    return result;
+  }
+  async function validateAllStudentFiles(force) {
+    const files = Object.entries(studentFilesMap).map(([code, fileId]) => ({ code, fileId }));
+    for (let i = 0; i < files.length; i += 5) {
+      await Promise.all(files.slice(i, i + 5).map((f) => validateStudentFile(f, force)));
+    }
+  }
   async function loadStudentFiles() {
     if (!currentGroup || !sessionToken) return;
     try {
@@ -529,6 +579,7 @@ if (typeof document !== 'undefined') {
     $('studentFilesList').innerHTML = files.length ? files.map((f) => `
       <div class="student-file-row">
         <b dir="ltr">${f.code}</b>
+        <span class="file-status wait" data-code="${f.code}">لسه ما اتفحصش</span>
         <a href="${f.fileUrl}" target="_blank" rel="noopener">فتح الملف ↗</a>
         ${mayEdit ? `<button class="btn small ghost delete-student-file" data-code="${f.code}" type="button">حذف</button>` : ''}
       </div>`).join('')
@@ -547,6 +598,17 @@ if (typeof document !== 'undefined') {
     showError($('studentFileError'), '');
     $('studentFileOk').hidden = true;
     try {
+      const expectedCode = codePreview();
+      const urlText = $('studentFileUrlInput').value.trim();
+      const idMatch = urlText.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]+)/);
+      if (idMatch && expectedCode !== '—') {
+        const check = await validateStudentFile(
+          { code: expectedCode, fileId: idMatch[1] }, true);
+        if (check.ok === false) {
+          showError($('studentFileError'), check.text + ' — ما اتسجلش، صلّح الرابط الأول.');
+          return;
+        }
+      }
       const data = await backend('setStudentFile', {
         letter: currentGroup.letter,
         number: $('studentNumberInput').value.trim(),

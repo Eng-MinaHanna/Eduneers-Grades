@@ -56,6 +56,7 @@
         <h2>الجروب</h2>
         <select id="groupSelect" class="group-select" hidden></select>
         <span id="groupLabel" class="group-label-big" hidden></span>
+        <span id="syncStatus" class="sync-status"></span>
         <button id="toggleSheetSetup" class="btn small ghost" type="button">إظهار إعدادات الشيت</button>
       </div>
       <form id="sheetSetupForm" class="sheet-setup" hidden>
@@ -69,12 +70,18 @@
       </form>
     </div>
 
+    <div class="main-tabs card" role="tablist">
+      <button id="mainTabGrades" class="mode active" type="button">📊 الدرجات</button>
+      <button id="mainTabLinks" class="mode" type="button">🔗 اللينكات الفردية</button>
+    </div>
+
+    <div id="linksPane" hidden>
     <div class="card">
       <div class="group-bar-head">
         <h2>ملفات الطلاب الفردية</h2>
-        <button id="toggleStudentFiles" class="btn small ghost" type="button">إظهار روابط الملفات الفردية</button>
+        <button id="checkStudentFiles" class="btn small ghost" type="button">فحص الروابط</button>
       </div>
-      <div id="studentFilesPane" hidden>
+      <div id="studentFilesPane">
         <p class="hint">اكتب رقم الطالب بس، والكود هيتكون لوحده من حرف الجروب والراوند.
            والصق رابط ملفه الفردي، وبكده المزامنة الفورية توصل الدرجة لملفه.</p>
         <form id="studentFileForm" class="sheet-setup">
@@ -91,6 +98,9 @@
       </div>
     </div>
 
+    </div>
+
+    <div id="gradesPane">
     <div id="authorizeBar" class="card authorize-bar" hidden>
       <p>محتاجين إذن جوجل للوصول لشيت الجروب عشان نقرأ ونكتب الدرجات.</p>
       <button id="authorizeBtn" class="btn primary" type="button">السماح بالوصول للشيتات</button>
@@ -124,6 +134,7 @@
     <div id="loading" class="loading" hidden>⏳ جاري تحميل الدرجات من الشيت…</div>
     <div id="list" class="list"></div>
     <p id="emptyMsg" class="empty" hidden>مفيش نتائج مطابقة للبحث.</p>
+    </div>
   </section>
 </main>
 
