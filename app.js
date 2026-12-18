@@ -1,3 +1,50 @@
+
+/* شريط تحميل حقيقي بالحالة لحد ما يظهر تم */
+let loadTimer = null, loadPct = 0;
+function loadStart(text) {
+  const bar = document.getElementById('loadBar');
+  if (!bar) return;
+  bar.hidden = false;
+  bar.classList.remove('done', 'fail');
+  document.getElementById('loadBarText').textContent = '⏳ ' + text;
+  loadPct = 8;
+  document.getElementById('loadBarFill').style.width = loadPct + '%';
+  clearInterval(loadTimer);
+  loadTimer = setInterval(() => {
+    loadPct = Math.min(90, loadPct + Math.max(1, (92 - loadPct) * 0.08));
+    document.getElementById('loadBarFill').style.width = loadPct + '%';
+  }, 220);
+}
+function loadDone(text) {
+  const bar = document.getElementById('loadBar');
+  if (!bar) return;
+  clearInterval(loadTimer);
+  bar.classList.add('done');
+  document.getElementById('loadBarFill').style.width = '100%';
+  document.getElementById('loadBarText').textContent = '✅ تم — ' + text;
+  setTimeout(() => { bar.hidden = true; }, 1800);
+}
+function loadFail(text) {
+  const bar = document.getElementById('loadBar');
+  if (!bar) return;
+  clearInterval(loadTimer);
+  bar.classList.add('fail');
+  document.getElementById('loadBarFill').style.width = '100%';
+  document.getElementById('loadBarText').textContent = '❗ ' + text;
+  setTimeout(() => { bar.hidden = true; }, 3500);
+}
+const LOAD_LABELS = {
+  login: 'تسجيل الدخول', me: 'التأكد من حسابك', listUsers: 'تحميل المستخدمين',
+  listGroups: 'تحميل الجروبات', myGroup: 'تحميل جروبك', addUser: 'إضافة المستخدم',
+  updateUser: 'تعديل المستخدم', setGroupSheet: 'ربط شيت الجروب', setGroupRound: 'تحديد الراوند',
+  listStudentFiles: 'تحميل روابط الطلاب', setStudentFile: 'ربط ملف الطالب',
+  deleteStudentFile: 'حذف رابط الطالب', setOnlineTasks: 'تحديد المحاضرات الأونلاين',
+  setCancelledTasks: 'إلغاء التاسكات', listAudit: 'تحميل سجل التعديلات',
+  listNotifications: 'تحميل الإشعارات', markNotificationsRead: 'تأكيد الإشعارات',
+  markAttendance: 'تسجيل الحضور والـAttitude', bulkSet: 'تطبيق الدرجة على الكل',
+  bulkSetValues: 'حفظ درجات كل الطلاب', postAnnouncement: 'نشر الإعلان',
+  listAnnouncements: 'تحميل الإعلانات', logout: 'تسجيل الخروج',
+};
 'use strict';
 /* موقع درجات Eduneers — كل جروب له شيت جماعي مركزي واحد هو مصدر الحقيقة.
    الدخول والصلاحيات من Backend المنظومة، والكتابة في الجماعي بس، وبعدها
@@ -484,7 +531,20 @@ if (typeof document !== 'undefined') {
   const ACCOUNT_PROBLEM = 'يوجد مشكلة في حسابك، برجاء الرجوع إلى المالك.';
   let refreshTimer = null;
 
+
   async function backend(action, payload = {}, idToken = null) {
+  const label = LOAD_LABELS[action] || action;
+  loadStart(label + '…');
+  try {
+    const out = await backendRaw(action, payload, idToken);
+    loadDone(label);
+    return out;
+  } catch (e) {
+    loadFail(label + ': ' + e.message);
+    throw e;
+  }
+  }
+  async function backendRaw(action, payload = {}, idToken = null) {
     let res;
     try {
       res = await fetch(CFG.backendUrl, {
