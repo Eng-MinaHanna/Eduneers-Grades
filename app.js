@@ -699,19 +699,24 @@ if (typeof document !== 'undefined') {
     $('mainTabGrades').classList.toggle('active', which === 'grades');
     $('mainTabLinks').classList.toggle('active', which === 'links');
     $('mainTabDashboard').classList.toggle('active', which === 'dashboard');
+    $('mainTabTools').classList.toggle('active', which === 'tools');
     $('gradesPane').hidden = which !== 'grades';
     $('linksPane').hidden = which !== 'links';
     $('dashboardPane').hidden = which !== 'dashboard';
+    $('toolsPane').hidden = which !== 'tools';
     document.body.classList.add('wide');
     if (which === 'links') {
       $('studentCodePreview').textContent = codePreview();
       loadStudentFiles().then(() => validateAllStudentFiles());
     }
     if (which === 'dashboard') renderDashboard();
+    if (which === 'tools') renderTools();
   }
   $('mainTabGrades').onclick = () => setMainTab('grades');
   $('mainTabLinks').onclick = () => setMainTab('links');
   $('mainTabDashboard').onclick = () => setMainTab('dashboard');
+  $('mainTabTools').onclick = () => setMainTab('tools');
+  if (location.hash === '#tools') setTimeout(() => setMainTab('tools'), 800);
 
   /* لوحة المتابعة: نظرة عامة، نسبة خطر، توزيع مستوى، وجدول تفاصيل */
   function studentStats(st) {
@@ -731,6 +736,69 @@ if (typeof document !== 'undefined') {
     const level = avg === null ? '—' : avg >= 85 ? 'ممتاز' : avg >= 70 ? 'جيد' : avg >= 50 ? 'مقبول' : 'ضعيف';
     return { student: st, recorded: recorded.length, missing: (17 - cancelledTasks.length) - recorded.length, avg, att, reasons, level };
   }
+  async function renderTools() {
+    $('bulkTask').innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
+      `<option value="${t}">Task ${t}${isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : ''}</option>`).join('');
+    $('announceForm').hidden = !(me && ['Owner', 'Team Manager'].includes(me.role));
+    try {
+      const out = await backend('listAnnouncements');
+      $('announceList').innerHTML = (out.announcements || []).length
+        ? out.announcements.map((a) =>
+          `<div class="audit-row">📣 ${a.message}<div class="hint">${a.createdBy}</div></div>`).join('')
+        : '<p class="hint">مفيش إعلانات.</p>';
+    } catch (e) { $('announceList').innerHTML = '<p class="hint">مش قادر أجيب الإعلانات دلوقتي.</p>'; }
+    const rows = [];
+    for (let t = 1; t <= 17; t++) {
+      const vals = students.filter((st) => st.tasks[t].main !== '')
+        .map((st) => taskSum(st.tasks[t], isOnlineTask(t)));
+      rows.push({ t, n: vals.length,
+        avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
+        max: vals.length ? Math.max(...vals) : null });
+    }
+    $('comparisonTable').innerHTML =
+      '<div class="details-wrap"><table class="details-table"><thead><tr><th>التاسك</th><th>اتسجل لعدد</th>' +
+      '<th>المتوسط</th><th>الأعلى</th><th>الحالة</th></tr></thead><tbody>' +
+      rows.map((r) => `<tr><td>Task ${r.t}</td><td>${r.n}</td>` +
+        `<td>${r.avg === null ? '—' : r.avg.toFixed(1)}</td><td>${r.max === null ? '—' : r.max}</td>` +
+        `<td>${isCancelledTask(r.t) ? '🚫 ملغي' : isOnlineTask(r.t) ? '🌐 أونلاين' : '✅'}</td></tr>`).join('') +
+      '</tbody></table></div>';
+    const top = students.map(studentStats).filter((x) => x.avg !== null)
+      .sort((a, b) => b.avg - a.avg).slice(0, 10);
+    $('certGrid').innerHTML = top.map((x, i) =>
+      `<div class="certificate">
+         <div class="cert-logo">⚡ Eduneers</div>
+         <h3>شهادة تقدير</h3>
+         <p>تُمنح هذه الشهادة إلى</p>
+         <div class="cert-name">${x.student.name}</div>
+         <p>${x.student.code} · Group ${currentGroup ? currentGroup.letter : ''}</p>
+         <p>لتميّزه وحصوله على المركز ${i + 1} بمتوسط ${x.avg.toFixed(1)}</p>
+       </div>`).join('') || '<p class="hint">لسه مفيش درجات كفاية للشهادات.</p>';
+  }
+  $('bulkBtn').onclick = async () => {
+    const status = $('bulkStatus'); status.hidden = false;
+    const value = $('bulkValue').value;
+    if (value === '') { status.textContent = '❗ اكتب القيمة الأول.'; return; }
+    if (!confirm('هيتسجل ' + value + ' لكل طلاب الجروب في Task ' + $('bulkTask').value + '، متأكد؟')) return;
+    status.textContent = '⏳ بنطبق على كل الطلاب…';
+    try {
+      const out = await backend('bulkSet', {
+        group: currentGroup.letter, task: Number($('bulkTask').value),
+        component: $('bulkComponent').value, value: Number(value),
+      });
+      status.textContent = '✅ اتسجلت لـ ' + out.count + ' طالب في الشيت الجماعي، والمزامنة هتوصلها للفردي.';
+      await loadData();
+    } catch (e) { status.textContent = '❗ ' + e.message; }
+  };
+  $('announceBtn').onclick = async () => {
+    const status = $('announceStatus'); status.hidden = false;
+    try {
+      await backend('postAnnouncement', { message: $('announceText').value.trim() });
+      $('announceText').value = '';
+      status.textContent = '✅ الإعلان اتنشر.';
+      renderTools();
+    } catch (e) { status.textContent = '❗ ' + e.message; }
+  };
+  $('printCertsBtn').onclick = () => window.print();
   function renderDashboard() {
     const stats = students.map(studentStats);
     const withAvg = stats.filter((x) => x.avg !== null);
