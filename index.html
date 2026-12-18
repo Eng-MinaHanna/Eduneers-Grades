@@ -143,20 +143,41 @@
     </div>
 
     <div id="dashboardPane" hidden>
-      <div id="kpiGrid" class="kpi-grid"></div>
-      <div class="dash-grid">
+      <div class="dash-top">
+        <div class="card dash-overview">
+          <h2 class="dash-title">نظرة عامة</h2>
+          <div id="kpiGrid" class="kpi-grid"></div>
+        </div>
+        <div class="card dash-atrisk">
+          <div class="gauge-box">
+            <h2 class="dash-title">نسبة المعرضين للخطر</h2>
+            <div id="riskGauge" class="gauge"></div>
+            <div id="riskCount" class="risk-count"></div>
+          </div>
+          <div class="top-risk-box">
+            <h2 class="dash-title">أخطر 10 طلاب (مرتبين بالدرجة)</h2>
+            <div id="atRiskList" class="top-risk-list"></div>
+          </div>
+        </div>
+      </div>
+      <div class="dash-mid">
         <div class="card">
-          <h2 class="dash-title">توزيع المستوى</h2>
+          <h2 class="dash-title">الطلاب حسب المستوى</h2>
           <div id="levelChart"></div>
         </div>
         <div class="card">
-          <h2 class="dash-title">⚠️ الطلاب المعرضين للخطر</h2>
-          <div id="atRiskList"></div>
+          <h2 class="dash-title">متوسط الدرجات عبر التاسكات</h2>
+          <div id="taskChart"></div>
+        </div>
+        <div class="card">
+          <h2 class="dash-title">الخطر حسب السبب</h2>
+          <div id="reasonChart"></div>
         </div>
       </div>
-      <div class="card">
-        <h2 class="dash-title">متوسط كل تاسك</h2>
-        <div id="taskChart"></div>
+      <div class="card dash-table-card">
+        <h2 class="dash-title">تفاصيل أداء الطلاب</h2>
+        <p class="hint">الطالب معرض للخطر لو متوسطه أقل من 50، أو حضوره أقل من 8 من 15، أو ناقصه 10 تاسكات أو أكتر.</p>
+        <div class="table-wrap"><table id="detailsTable" class="details-table"></table></div>
       </div>
     </div>
   </section>

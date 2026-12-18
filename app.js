@@ -553,6 +553,7 @@ if (typeof document !== 'undefined') {
     $('gradesPane').hidden = which !== 'grades';
     $('linksPane').hidden = which !== 'links';
     $('dashboardPane').hidden = which !== 'dashboard';
+    document.body.classList.toggle('wide', which === 'dashboard');
     if (which === 'links') {
       $('studentCodePreview').textContent = codePreview();
       loadStudentFiles().then(() => validateAllStudentFiles());
@@ -563,7 +564,7 @@ if (typeof document !== 'undefined') {
   $('mainTabLinks').onclick = () => setMainTab('links');
   $('mainTabDashboard').onclick = () => setMainTab('dashboard');
 
-  /* لوحة المتابعة: مؤشرات وتوزيع مستوى وطلاب معرضين للخطر */
+  /* لوحة المتابعة: نظرة عامة، نسبة خطر، توزيع مستوى، وجدول تفاصيل */
   function studentStats(st) {
     const recorded = [];
     for (let t = 1; t <= 17; t++) {
@@ -576,91 +577,112 @@ if (typeof document !== 'undefined') {
     const reasons = [];
     if (avg !== null && avg < 50) reasons.push('درجات قليلة');
     if (att !== null && att < 8) reasons.push('حضور قليل');
-    if (17 - recorded.length >= 10) reasons.push('تاسكات ناقصة كتير');
-    return { student: st, recorded: recorded.length, missing: 17 - recorded.length, avg, att, reasons };
+    if (17 - recorded.length >= 10) reasons.push('تاسكات ناقصة');
+    const level = avg === null ? '—' : avg >= 85 ? 'ممتاز' : avg >= 70 ? 'جيد' : avg >= 50 ? 'مقبول' : 'ضعيف';
+    return { student: st, recorded: recorded.length, missing: 17 - recorded.length, avg, att, reasons, level };
   }
   function renderDashboard() {
     const stats = students.map(studentStats);
     const withAvg = stats.filter((x) => x.avg !== null);
     const overall = withAvg.length
       ? withAvg.reduce((sum, x) => sum + x.avg, 0) / withAvg.length : 0;
+    const attPct = withAvg.length
+      ? Math.round(100 * withAvg.reduce((sum, x) => sum + (x.att || 0), 0) / withAvg.length / 15) : 0;
     const recordedPct = students.length
       ? Math.round(100 * stats.reduce((sum, x) => sum + x.recorded, 0) / (students.length * 17)) : 0;
     const atRisk = stats.filter((x) => x.reasons.length)
       .sort((a, b) => (a.avg ?? 999) - (b.avg ?? 999));
-    const kpi = (v, label, cls) =>
-      `<div class="kpi ${cls || ''}"><b>${v}</b><span>${label}</span></div>`;
+    const riskPct = students.length ? Math.round(100 * atRisk.length / students.length) : 0;
+
+    const kpi = (v, label, icon, cls) =>
+      `<div class="kpi ${cls}"><span>${label}</span><b>${v}</b><i>${icon}</i></div>`;
     $('kpiGrid').innerHTML =
-      kpi(students.length, 'طالب في الجروب') +
-      kpi(overall ? overall.toFixed(1) : '—', 'متوسط الدرجات') +
-      kpi(recordedPct + '%', 'نسبة التاسكات المرصودة') +
-      kpi(atRisk.length, 'طالب معرض للخطر', atRisk.length ? 'bad' : 'good');
-    const levels = [
-      ['ممتاز', 'excellent', withAvg.filter((x) => x.avg >= 85).length],
-      ['جيد', 'good', withAvg.filter((x) => x.avg >= 70 && x.avg < 85).length],
-      ['مقبول', 'pass', withAvg.filter((x) => x.avg >= 50 && x.avg < 70).length],
-      ['ضعيف', 'fail', withAvg.filter((x) => x.avg < 50).length],
-    ];
-    const maxLevel = Math.max(1, ...levels.map((l) => l[2]));
-    $('levelChart').innerHTML = levels.map(([label, cls, n]) => `
-      <div class="bar-row"><span>${label}</span>
-        <div class="bar-track"><div class="bar-fill ${cls}" style="width:${100 * n / maxLevel}%"></div></div>
-        <span>${n}</span></div>`).join('');
-    $('atRiskList').innerHTML = atRisk.length ? atRisk.slice(0, 10).map((x) => `
-      <div class="risk-row">
+      kpi(students.length, 'إجمالي الطلاب', '👥', 'kpi-blue') +
+      kpi(attPct + '%', 'متوسط الحضور', '🗓️', 'kpi-green') +
+      kpi(overall ? overall.toFixed(0) + '%' : '—', 'متوسط الدرجات', '🎓', 'kpi-pink') +
+      kpi(recordedPct + '%', 'اكتمال التاسكات', '📝', 'kpi-cyan');
+
+    const arc = 251 * riskPct / 100;
+    $('riskGauge').innerHTML =
+      `<svg viewBox="0 0 200 110" class="gauge-svg" aria-label="${riskPct}%">
+         <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="var(--border)" stroke-width="16" stroke-linecap="round"/>
+         <path d="M20 100 A80 80 0 0 1 180 100" fill="none" stroke="#4f46e5" stroke-width="16"
+           stroke-linecap="round" stroke-dasharray="${arc} 999"/>
+       </svg>
+       <div class="gauge-value">${riskPct}%</div>
+       <div class="gauge-sub">من طلاب الجروب</div>`;
+    $('riskCount').innerHTML = `<b>${atRisk.length}</b> طالب معرض للخطر ⚠️`;
+    $('atRiskList').innerHTML = atRisk.length ? atRisk.slice(0, 10).map((x, i) => `
+      <div class="top-risk-row">
+        <span class="risk-rank">${i + 1}</span>
         <span class="risk-name">${x.student.name}</span>
-        <span class="code">${x.student.code}</span>
-        ${x.reasons.map((r) => `<span class="reason">${r}</span>`).join('')}
-        <span class="risk-avg">${x.avg === null ? '—' : x.avg.toFixed(1)}</span>
+        <b class="risk-score">${x.avg === null ? '—' : x.avg.toFixed(0)}</b>
       </div>`).join('')
       : '<p class="hint">مفيش طلاب معرضين للخطر حالياً 🎉</p>';
+
+    const levels = [
+      ['ممتاز', '#4f46e5', withAvg.filter((x) => x.avg >= 85).length],
+      ['جيد', '#16a34a', withAvg.filter((x) => x.avg >= 70 && x.avg < 85).length],
+      ['مقبول', '#f59e0b', withAvg.filter((x) => x.avg >= 50 && x.avg < 70).length],
+      ['ضعيف', '#ec4899', withAvg.filter((x) => x.avg < 50).length],
+    ];
+    const totalLevel = Math.max(1, withAvg.length);
+    $('levelChart').innerHTML =
+      `<div class="level-count">عدد الطلاب <b>${withAvg.length}</b></div>
+       <div class="stacked-bar">${levels.map(([label, color, n]) =>
+         n ? `<div style="width:${100 * n / totalLevel}%;background:${color}" title="${label}: ${n}"></div>` : '').join('')}</div>
+       <div class="level-legend">${levels.map(([label, color, n]) =>
+         `<span><i style="background:${color}"></i>${label} <b>${n}</b></span>`).join('')}</div>`;
+
     const taskAvgs = [];
     for (let t = 1; t <= 17; t++) {
       const vals = students.filter((st) => st.tasks[t].main !== '').map((st) => taskSum(st.tasks[t]));
-      taskAvgs.push([t, vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null]);
+      taskAvgs.push(vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null);
     }
-    $('taskChart').innerHTML = taskAvgs.map(([t, avg]) => `
-      <div class="bar-row"><span>Task ${t}</span>
-        <div class="bar-track"><div class="bar-fill ${avg !== null && avg < 50 ? 'fail' : ''}"
-          style="width:${avg === null ? 0 : Math.min(100, avg)}%"></div></div>
-        <span>${avg === null ? '—' : avg.toFixed(0)}</span></div>`).join('');
-  }
-  $('checkStudentFiles').onclick = () => validateAllStudentFiles(true);
+    const pts = taskAvgs.map((avg, i) => avg === null ? null
+      : `${30 + i * (550 / 16)},${170 - Math.min(100, avg) * 1.5}`).filter(Boolean).join(' ');
+    $('taskChart').innerHTML =
+      `<svg viewBox="0 0 600 200" class="line-chart" dir="ltr">
+         ${[0, 25, 50, 75, 100].map((v) =>
+           `<line x1="30" x2="580" y1="${170 - v * 1.5}" y2="${170 - v * 1.5}" stroke="var(--border)"/>
+            <text x="2" y="${174 - v * 1.5}" font-size="11" fill="var(--muted)">${v}</text>`).join('')}
+         <polyline points="${pts}" fill="none" stroke="#4f46e5" stroke-width="3" stroke-linejoin="round"/>
+         ${taskAvgs.map((avg, i) => avg === null ? '' :
+           `<circle cx="${30 + i * (550 / 16)}" cy="${170 - Math.min(100, avg) * 1.5}" r="3.5" fill="#0ea5a4"/>
+            <text x="${24 + i * (550 / 16)}" y="192" font-size="10" fill="var(--muted)">${i + 1}</text>`).join('')}
+       </svg>
+       <p class="hint center">رقم التاسك من 1 لـ 17</p>`;
 
-  /* فحص رابط الملف الفردي: نفتح الملف ونتأكد إن كود الطالب اللي جواه
-     (خلية C2) هو نفس الكود المسجل، غير كده علامة تعجب جنبه. */
-  const fileCheckCache = {};
-  async function validateStudentFile(f, force) {
-    const cacheKey = f.code + ':' + f.fileId;
-    if (!force && fileCheckCache[cacheKey]) return fileCheckCache[cacheKey];
-    let result;
-    if (!await ensureSheetsToken(false)) {
-      result = { ok: null, text: 'محتاج إذن الشيتات للفحص' };
-    } else {
-      try {
-        const data = await sheetsFetch(f.fileId + '/values/' + encodeURIComponent('A2:C2'));
-        const inside = String(((data.values || [])[0] || [])[2] || '').trim().toUpperCase();
-        if (inside === f.code) result = { ok: true, text: '✓ الرابط صح' };
-        else if (inside) result = { ok: false, text: '❗ ده ملف ' + inside + ' مش ' + f.code };
-        else result = { ok: false, text: '❗ الملف فاضي أو تركيبه مختلف' };
-      } catch (e) {
-        result = { ok: false, text: '❗ مش قادر أوصل للملف، الرابط غلط أو مفيش صلاحية' };
-      }
-    }
-    fileCheckCache[cacheKey] = result;
-    const elx = document.querySelector('.file-status[data-code="' + f.code + '"]');
-    if (elx) {
-      elx.textContent = result.text;
-      elx.className = 'file-status ' + (result.ok === true ? 'ok' : result.ok === false ? 'bad' : 'wait');
-    }
-    return result;
+    const reasonCounts = ['درجات قليلة', 'حضور قليل', 'تاسكات ناقصة'].map((r) =>
+      [r, stats.filter((x) => x.reasons.includes(r)).length]);
+    const maxReason = Math.max(1, ...reasonCounts.map((r) => r[1]));
+    $('reasonChart').innerHTML = reasonCounts.map(([label, n]) => `
+      <div class="bar-row"><span>${label}</span>
+        <div class="bar-track"><div class="bar-fill" style="width:${100 * n / maxReason}%"></div></div>
+        <span>${n}</span></div>`).join('');
+
+    const flag = (on, text) => on ? `<span class="flag-on">${text}</span>` : '<span class="flag-off">—</span>';
+    $('detailsTable').innerHTML =
+      `<thead><tr>
+         <th>الكود</th><th>اسم الطالب</th><th>متوسط الدرجات</th><th>الحضور</th>
+         <th>تاسكات مرصودة</th><th>المستوى</th><th>درجات قليلة</th>
+         <th>حضور قليل</th><th>تاسكات ناقصة</th><th>معرض للخطر</th>
+       </tr></thead><tbody>` +
+      stats.slice().sort((a, b) => (a.avg ?? 999) - (b.avg ?? 999)).map((x) => `
+        <tr class="${x.reasons.length ? 'row-risk' : ''}">
+          <td dir="ltr">${x.student.code}</td>
+          <td class="td-name">${x.student.name}</td>
+          <td>${x.avg === null ? '—' : x.avg.toFixed(1)}</td>
+          <td>${x.att === null ? '—' : Math.round(100 * x.att / 15) + '%'}</td>
+          <td>${x.recorded} / 17</td>
+          <td>${x.level}</td>
+          <td>${flag(x.reasons.includes('درجات قليلة'), 'درجات قليلة')}</td>
+          <td>${flag(x.reasons.includes('حضور قليل'), 'حضور قليل')}</td>
+          <td>${flag(x.reasons.includes('تاسكات ناقصة'), 'تاسكات ناقصة')}</td>
+          <td>${x.reasons.length ? '<b class="flag-on">أيوه</b>' : 'لأ'}</td>
+        </tr>`).join('') + '</tbody>';
   }
-  async function validateAllStudentFiles(force) {
-    const files = Object.entries(studentFilesMap).map(([code, fileId]) => ({ code, fileId }));
-    for (let i = 0; i < files.length; i += 5) {
-      await Promise.all(files.slice(i, i + 5).map((f) => validateStudentFile(f, force)));
-    }
-  }
+
   async function loadStudentFiles() {
     if (!currentGroup || !sessionToken) return;
     try {
