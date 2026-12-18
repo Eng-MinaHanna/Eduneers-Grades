@@ -69,6 +69,28 @@
       </form>
     </div>
 
+    <div class="card">
+      <div class="group-bar-head">
+        <h2>ملفات الطلاب الفردية</h2>
+        <button id="toggleStudentFiles" class="btn small ghost" type="button">إظهار روابط الملفات الفردية</button>
+      </div>
+      <div id="studentFilesPane" hidden>
+        <p class="hint">اكتب رقم الطالب بس، والكود هيتكون لوحده من حرف الجروب والراوند.
+           والصق رابط ملفه الفردي، وبكده المزامنة الفورية توصل الدرجة لملفه.</p>
+        <form id="studentFileForm" class="sheet-setup">
+          <label class="setup-field"><span>رقم الطالب</span>
+            <input id="studentNumberInput" type="number" min="1" inputmode="numeric" placeholder="مثال: 1"></label>
+          <p class="hint">الكود هيبقى: <b id="studentCodePreview" dir="ltr">—</b></p>
+          <label class="setup-field"><span>رابط ملف الطالب الفردي</span>
+            <input id="studentFileUrlInput" type="url" dir="ltr" placeholder="https://docs.google.com/spreadsheets/d/…"></label>
+          <button class="btn primary" type="submit">حفظ رابط الطالب</button>
+          <p id="studentFileError" class="error" hidden></p>
+          <p id="studentFileOk" class="hint" hidden></p>
+        </form>
+        <div id="studentFilesList" class="student-files-list"></div>
+      </div>
+    </div>
+
     <div id="authorizeBar" class="card authorize-bar" hidden>
       <p>محتاجين إذن جوجل للوصول لشيت الجروب عشان نقرأ ونكتب الدرجات.</p>
       <button id="authorizeBtn" class="btn primary" type="button">السماح بالوصول للشيتات</button>

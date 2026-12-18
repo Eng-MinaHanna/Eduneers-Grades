@@ -49,7 +49,7 @@ function parseStudents(values) {
   });
   for (let r = 2; r + 6 < values.length + 1 && r < values.length; r += 7) {
     const code = String(cell(r, 1) || '').trim();
-    if (!/^[A-Za-z]\d+EDUR9$/i.test(code)) continue;
+    if (!/^[A-Za-z]\d+EDUR\d+$/i.test(code)) continue;
     const tasks = {};
     for (let task = 1; task <= 17; task++) {
       const c = colIdx[task];
@@ -87,6 +87,7 @@ if (typeof document !== 'undefined') {
   let tokenClient = null, accessToken = null, tokenWaiters = [];
   let students = [], mode = 'task', currentTask = 1, currentStudent = null, showGroups = false;
   let me = null, groups = [], currentGroup = null, sessionToken = null;
+  let studentFilesMap = {};
   const ADMIN_ROLES = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'];
   const WRITE_ROLES = ['Owner', 'CO-Founder', 'Team Manager'];
   const canEdit = () => me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
@@ -148,7 +149,7 @@ if (typeof document !== 'undefined') {
         try {
           const res = await fetch(currentGroup.syncUrl, {
             method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ code: student.code }),
+            body: JSON.stringify({ code: student.code, fileId: studentFilesMap[student.code] || '' }),
           });
           const out = await res.json();
           if (!out.ok) syncNote = ' (المزامنة الفورية ما ردتش، هتوصل بالمزامنة الدورية)';
@@ -472,6 +473,7 @@ if (typeof document !== 'undefined') {
     students = []; currentStudent = null;
     saveCache();
     renderGroupBar();
+    loadStudentFiles();
     if (currentGroup && currentGroup.sheetId) loadData();
   };
   $('toggleSheetSetup').onclick = () => {
@@ -494,6 +496,69 @@ if (typeof document !== 'undefined') {
       renderGroupBar();
       if (currentGroup.sheetId) loadData();
     } catch (e) { showError($('sheetSetupError'), e.message); }
+  });
+
+  /* روابط الملفات الفردية: الرقم بس، والكود يتكون من الجروب والراوند */
+  function codePreview() {
+    const n = $('studentNumberInput').value.trim();
+    if (!currentGroup || !n) return '—';
+    return currentGroup.letter + Number(n) + 'EDUR' + (currentGroup.round || '11');
+  }
+  $('studentNumberInput').addEventListener('input', () => {
+    $('studentCodePreview').textContent = codePreview();
+  });
+  $('toggleStudentFiles').onclick = () => {
+    const pane = $('studentFilesPane');
+    pane.hidden = !pane.hidden;
+    $('toggleStudentFiles').textContent =
+      pane.hidden ? 'إظهار روابط الملفات الفردية' : 'إخفاء روابط الملفات الفردية';
+    if (!pane.hidden) { $('studentCodePreview').textContent = codePreview(); loadStudentFiles(); }
+  };
+  async function loadStudentFiles() {
+    if (!currentGroup || !sessionToken) return;
+    try {
+      const data = await backend('listStudentFiles', { letter: currentGroup.letter });
+      studentFilesMap = {};
+      data.files.forEach((f) => { studentFilesMap[f.code] = f.fileId; });
+      renderStudentFiles(data.files);
+    } catch (e) { /* نسخة Backend قديمة: المزامنة تشتغل من غير روابط مسجلة */ }
+  }
+  function renderStudentFiles(files) {
+    const mayEdit = canEdit();
+    $('studentFileForm').hidden = !mayEdit;
+    $('studentFilesList').innerHTML = files.length ? files.map((f) => `
+      <div class="student-file-row">
+        <b dir="ltr">${f.code}</b>
+        <a href="${f.fileUrl}" target="_blank" rel="noopener">فتح الملف ↗</a>
+        ${mayEdit ? `<button class="btn small ghost delete-student-file" data-code="${f.code}" type="button">حذف</button>` : ''}
+      </div>`).join('')
+      : '<p class="hint">لسه مفيش روابط ملفات فردية مسجلة للجروب ده.</p>';
+    document.querySelectorAll('.delete-student-file').forEach((btn) => {
+      btn.onclick = async () => {
+        try {
+          await backend('deleteStudentFile', { letter: currentGroup.letter, code: btn.dataset.code });
+          loadStudentFiles();
+        } catch (e) { showError($('studentFileError'), e.message); }
+      };
+    });
+  }
+  $('studentFileForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    showError($('studentFileError'), '');
+    $('studentFileOk').hidden = true;
+    try {
+      const data = await backend('setStudentFile', {
+        letter: currentGroup.letter,
+        number: $('studentNumberInput').value.trim(),
+        fileUrl: $('studentFileUrlInput').value.trim(),
+      });
+      $('studentFileOk').textContent = 'اتسجل ' + data.file.code + ' ✅';
+      $('studentFileOk').hidden = false;
+      $('studentNumberInput').value = '';
+      $('studentFileUrlInput').value = '';
+      $('studentCodePreview').textContent = codePreview();
+      loadStudentFiles();
+    } catch (e) { showError($('studentFileError'), e.message); }
   });
 
   async function afterLogin(data) {
@@ -523,6 +588,7 @@ if (typeof document !== 'undefined') {
     }
     saveCache();
     renderGroupBar();
+    loadStudentFiles();
     const gotToken = await ensureSheetsToken(false);
     if (!gotToken && currentGroup && currentGroup.sheetId) $('authorizeBar').hidden = false;
     if (currentGroup && currentGroup.sheetId) loadData();
