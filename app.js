@@ -1059,7 +1059,7 @@ if (typeof document !== 'undefined') {
   async function loadNotifications() {
     try {
       const out = await backend('listNotifications');
-      const list = out.notifications || [];
+      const list = (out.notifications || []).filter((n) => n && n.message);
       if (!list.length) { $('notifBar').hidden = true; return; }
       $('notifList').innerHTML = list.map((n) =>
         '<p class="notif-item">🔔 ' + n.message + '</p>').join('');
