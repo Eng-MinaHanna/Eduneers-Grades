@@ -251,8 +251,14 @@
             <label>التاسك <select id="bulkTask"></select></label>
             <label>القيمة <input id="bulkValue" type="number" min="0" step="any"></label>
           </div>
-          <button id="bulkBtn" class="btn primary" type="button">تطبيق على كل الطلاب</button>
+          <button id="bulkBtn" class="btn primary" type="button">تطبيق القيمة على كل الطلاب</button>
           <p id="bulkStatus" class="hint" hidden></p>
+          <hr>
+          <h3>درجة لكل طالب دفعة واحدة</h3>
+          <p class="hint">نفس النوع والتاسك اللي فوق، بس كل طالب ليه خانته ودرجته، واحفظ الكل بزرار واحد.</p>
+          <div id="bulkGrid" class="bulk-student-grid"></div>
+          <button id="bulkGridBtn" class="btn primary" type="button">💾 حفظ درجات كل الطلاب</button>
+          <p id="bulkGridStatus" class="hint" hidden></p>
         </div>
       </div>
       <div class="card">

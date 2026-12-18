@@ -301,3 +301,10 @@ input:focus,select:focus,textarea:focus{border-color:#6d28d9 !important;
   radial-gradient(900px 420px at 90% -10%,rgba(0,210,255,.16),transparent 60%),
   radial-gradient(900px 460px at 0% -10%,rgba(192,132,252,.18),transparent 60%),#070b16}
 [data-bs-theme="dark"] .card{background:rgba(15,23,42,.9);color:#e8eefc;border-color:rgba(0,210,255,.16)}
+
+.bulk-student-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin:14px 0}
+.bulk-student{display:flex;align-items:center;justify-content:space-between;gap:12px;
+  border:1px solid var(--border);border-radius:14px;padding:10px 14px;font-weight:700}
+.bulk-student small{display:block;color:var(--muted,#667085);font-weight:600}
+.bulk-student input{width:90px;font-family:inherit;font-size:17px;text-align:center;padding:9px;
+  border-radius:10px;border:1px solid var(--border);background:var(--input,#fff);color:inherit}

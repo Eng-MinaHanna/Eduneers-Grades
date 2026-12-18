@@ -740,6 +740,7 @@ if (typeof document !== 'undefined') {
     $('bulkTask').innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
       `<option value="${t}">Task ${t}${isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : ''}</option>`).join('');
     $('announceForm').hidden = !(me && ['Owner', 'Team Manager'].includes(me.role));
+    renderBulkGrid();
     try {
       const out = await backend('listAnnouncements');
       $('announceList').innerHTML = (out.announcements || []).length
@@ -774,6 +775,34 @@ if (typeof document !== 'undefined') {
          <p>لتميّزه وحصوله على المركز ${i + 1} بمتوسط ${x.avg.toFixed(1)}</p>
        </div>`).join('') || '<p class="hint">لسه مفيش درجات كفاية للشهادات.</p>';
   }
+  function renderBulkGrid() {
+    const component = $('bulkComponent').value;
+    const task = Number($('bulkTask').value || 1);
+    $('bulkGrid').innerHTML = students.map((st) =>
+      `<label class="bulk-student"><span>${st.name}<small>${st.code}</small></span>
+       <input type="number" min="0" step="any" data-code="${st.code}"
+         value="${st.tasks[task][component] ?? ''}"></label>`).join('')
+      || '<p class="hint">مفيش طلاب محملين.</p>';
+  }
+  $('bulkComponent').onchange = renderBulkGrid;
+  $('bulkTask').onchange = renderBulkGrid;
+  $('bulkGridBtn').onclick = async () => {
+    const status = $('bulkGridStatus'); status.hidden = false;
+    const values = {};
+    document.querySelectorAll('#bulkGrid input[data-code]').forEach((input) => {
+      values[input.dataset.code] = input.value === '' ? '' : Number(input.value);
+    });
+    status.textContent = '⏳ بنحفظ درجات كل الطلاب…';
+    try {
+      const out = await backend('bulkSetValues', {
+        group: currentGroup.letter, task: Number($('bulkTask').value),
+        component: $('bulkComponent').value, values,
+      });
+      status.textContent = '✅ اتحفظت درجات ' + out.count + ' طالب في الشيت الجماعي، والمزامنة هتوصلها للفردي.';
+      await loadData();
+      renderBulkGrid();
+    } catch (e) { status.textContent = '❗ ' + e.message; }
+  };
   $('bulkBtn').onclick = async () => {
     const status = $('bulkStatus'); status.hidden = false;
     const value = $('bulkValue').value;
