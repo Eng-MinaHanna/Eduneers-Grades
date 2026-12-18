@@ -328,33 +328,87 @@ if (typeof document !== 'undefined') {
   $('refreshBtn').onclick = loadData;
 
   /* ---------- تسجيل الدخول ---------- */
+  /* الجلسة محفوظة في المتصفح: تحديث الصفحة ما يخرّجكش، والخروج يدوي بس.
+     توكن جوجل بينتهي بعد ساعة، فبنخزنه لحد انتهائه وبعدين نجدده بصمت
+     (prompt فاضي) طالما حساب جوجل نفسه لسه مسجل في المتصفح. */
+  const AUTH_KEY = 'gk-auth';
+  let refreshTimer = null, silentAttempt = false;
+  function saveAuth(email, expiresInSec) {
+    localStorage.setItem(AUTH_KEY, JSON.stringify({
+      accessToken, email: email || '',
+      expiresAt: Date.now() + (Number(expiresInSec) || 3600) * 1000,
+    }));
+  }
+  function storedAuth() {
+    try { return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); }
+    catch (e) { return null; }
+  }
+  function scheduleSilentRefresh(expiresAt) {
+    clearTimeout(refreshTimer);
+    const delay = Math.max(5000, expiresAt - Date.now() - 5 * 60 * 1000);
+    refreshTimer = setTimeout(() => {
+      if (!tokenClient || !accessToken) return;
+      silentAttempt = true;
+      const saved = storedAuth();
+      tokenClient.requestAccessToken({ prompt: '', hint: saved ? saved.email : undefined });
+    }, delay);
+  }
+  function enterApp(email, expiresAt) {
+    if (email) { $('userEmail').textContent = email; $('userEmail').hidden = false; }
+    $('loginView').hidden = true; $('appView').hidden = false;
+    $('refreshBtn').hidden = false; $('logoutBtn').hidden = false;
+    scheduleSilentRefresh(expiresAt);
+    loadData();
+  }
   function initAuth() {
     if (!window.google || !google.accounts) { setTimeout(initAuth, 300); return; }
     tokenClient = google.accounts.oauth2.initTokenClient({
       client_id: CFG.googleClientId,
       scope: 'https://www.googleapis.com/auth/spreadsheets openid email profile',
       callback: async (resp) => {
-        if (resp.error) { showError($('loginError'), 'تسجيل الدخول ما كملش، جرّب تاني.'); return; }
+        if (resp.error) {
+          if (silentAttempt && accessToken) { silentAttempt = false; return; } // لسه شغالين بالتوكن الحالي
+          silentAttempt = false;
+          showError($('loginError'), 'تسجيل الدخول ما كملش، جرّب تاني.');
+          return;
+        }
+        silentAttempt = false;
+        const wasInApp = !$('appView').hidden;
         accessToken = resp.access_token;
+        let email = (storedAuth() || {}).email || '';
         try {
           const u = await fetch('https://www.googleapis.com/oauth2/v3/userinfo',
             { headers: { Authorization: 'Bearer ' + accessToken } }).then((r) => r.json());
-          if (u.email) { $('userEmail').textContent = u.email; $('userEmail').hidden = false; }
+          if (u.email) email = u.email;
         } catch (e) { /* الإيميل اختياري */ }
-        $('loginView').hidden = true; $('appView').hidden = false;
-        $('refreshBtn').hidden = false; $('logoutBtn').hidden = false;
-        loadData();
+        saveAuth(email, resp.expires_in);
+        const expiresAt = storedAuth().expiresAt;
+        if (wasInApp) scheduleSilentRefresh(expiresAt); // تجديد صامت من غير إعادة تحميل
+        else enterApp(email, expiresAt);
       },
     });
+    // استرجاع الجلسة بعد تحديث الصفحة
+    const saved = storedAuth();
+    if (saved && saved.accessToken && saved.expiresAt > Date.now() + 30000) {
+      accessToken = saved.accessToken;
+      enterApp(saved.email, saved.expiresAt);
+    } else if (saved && saved.email) {
+      // التوكن انتهى بس إنت ما عملتش خروج: جدّد بصمت
+      silentAttempt = true;
+      tokenClient.requestAccessToken({ prompt: '', hint: saved.email });
+    }
   }
   $('loginBtn').onclick = () => {
     showError($('loginError'), '');
     if (!tokenClient) { showError($('loginError'), 'جوجل لسه بيحمّل، استنى ثانية وجرّب تاني.'); return; }
+    silentAttempt = false;
     tokenClient.requestAccessToken();
   };
   $('logoutBtn').onclick = () => {
     if (accessToken && window.google) google.accounts.oauth2.revoke(accessToken, () => {});
     accessToken = null; students = [];
+    clearTimeout(refreshTimer);
+    localStorage.removeItem(AUTH_KEY);
     $('appView').hidden = true; $('loginView').hidden = false;
     $('refreshBtn').hidden = true; $('logoutBtn').hidden = true; $('userEmail').hidden = true;
   };
