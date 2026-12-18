@@ -131,8 +131,9 @@ if (typeof document !== 'undefined') {
       students = parseStudents(data.values || []);
       if (!students.length) throw new Error('ما لقيناش طلاب في الشيت ده. اتأكد إن الرابط لشيت الجروب الصح وإن حسابك له صلاحية عليه.');
       if (!students.some((x) => x.code === currentStudent)) currentStudent = students[0].code;
-      renderAll();
+      renderAll(); updateEmptyState();
     } catch (e) {
+      updateEmptyState();
       showError($('appError'), e.message + ' ');
       const b = document.createElement('button');
       b.className = 'btn small'; b.textContent = 'إعادة المحاولة'; b.onclick = loadData;
@@ -582,6 +583,28 @@ if (typeof document !== 'undefined') {
     }
     $('list').innerHTML = noSheet ? '' : $('list').innerHTML;
     if (noSheet) { students = []; $('emptyMsg').hidden = true; }
+    updateEmptyState();
+  }
+  function updateEmptyState() {
+    const box = $('emptyState');
+    if (!box) return;
+    if (students.length) { box.hidden = true; return; }
+    box.hidden = false;
+    if (!currentGroup) {
+      box.innerHTML = '<h2>مفيش جروب مختار</h2><p class="hint">اختار الجروب من القائمة اللي فوق جنب كلمة الجروب.</p>';
+    } else if (!currentGroup.sheetId) {
+      box.innerHTML = '<h2>Group ' + currentGroup.letter + ' لسه من غير شيت</h2>' +
+        '<p class="hint">الجروب ده ما اتربطش بشيت جماعي لسه، فمفيش طلاب يظهروا. ' +
+        'لو قصدك جروب تاني اختاره من القائمة فوق، أو اربط شيته من تاب 🔗 الربط.</p>';
+    } else if (!accessToken) {
+      box.innerHTML = '<h2>محتاجين إذن الوصول للشيتات</h2>' +
+        '<p class="hint">دوس «السماح بالوصول للشيتات» فوق عشان الدرجات تظهر. ' +
+        'الإذن ده من جوجل وبيتجدد لوحده بعد كده.</p>';
+    } else {
+      box.innerHTML = '<h2>لسه ما حملناش الطلاب</h2>' +
+        '<p class="hint">لو الرسالة اللي فوق بتقول مفيش صلاحية، يبقى حساب ' +
+        (me ? me.email : '') + ' مالوش وصول لشيت الجروب، ولازم مالك الشيت يشاركه معاه كمحرر.</p>';
+    }
   }
   $('groupSelect').onchange = () => {
     currentGroup = groups.find((g) => g.letter === $('groupSelect').value) || null;

@@ -224,3 +224,5 @@ body.dark .risk-score{color:#a5b4fc}
 .top-student-avg{font-size:32px;font-weight:800;color:var(--primary);margin:8px 0 2px}
 body.dark .top-student-avg{color:#a5b4fc}
 .online-box{margin-top:14px;border-top:1px solid var(--border);padding-top:14px}
+.empty-state{text-align:center;padding:36px 24px}
+.empty-state h2{margin:0 0 10px}
