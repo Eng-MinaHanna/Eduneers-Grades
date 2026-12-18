@@ -35,8 +35,9 @@ function attitudeCombined(feedback, attitude) {
   if (a && b) return '';
   return (Number(feedback) || 0) + (Number(attitude) || 0);
 }
-function taskSum(t) {
-  return FIELDS.reduce((s, f) => s + (Number(t[f.key]) || 0), 0);
+function taskSum(t, online) {
+  return FIELDS.reduce((s, f) =>
+    s + (online && f.key === 'attendance' ? 0 : (Number(t[f.key]) || 0)), 0);
 }
 /* تحويل قيم grade sheet A1:AE422 لطلاب */
 function parseStudents(values) {
@@ -91,6 +92,11 @@ if (typeof document !== 'undefined') {
   const ADMIN_ROLES = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'];
   const WRITE_ROLES = ['Owner', 'CO-Founder', 'Team Manager'];
   const canEdit = () => me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
+  function isOnlineTask(task) {
+    return !!(currentGroup && Array.isArray(currentGroup.onlineTasks)
+      && currentGroup.onlineTasks.includes(task));
+  }
+  function sumOf(student, task) { return taskSum(student.tasks[task], isOnlineTask(task)); }
   const isAdmin = () => me && ADMIN_ROLES.includes(me.role);
   const saveTimers = {}, saveSeq = {};
 
@@ -204,6 +210,11 @@ if (typeof document !== 'undefined') {
       input.value = t[f.key] === '' ? '' : t[f.key];
       input.dataset.key = f.key;
       if (!canEdit()) input.disabled = true;
+      if (f.key === 'attendance' && isOnlineTask(task)) {
+        input.disabled = true;
+        input.placeholder = 'أونلاين';
+        box.querySelector('label').textContent = 'حضور 🌐 أونلاين (مش بيتحسب)';
+      }
       box.appendChild(input);
       wrap.appendChild(box);
     });
@@ -220,7 +231,7 @@ if (typeof document !== 'undefined') {
         input.classList.toggle('invalid', !valid);
         if (!valid) { stateEl.textContent = 'قيمة بره المدى المسموح'; stateEl.className = 'save-state failed'; return; }
         student.tasks[task][f.key] = raw === '' ? '' : Number(raw);
-        sumEl.textContent = 'المجموع ' + taskSum(student.tasks[task]);
+        sumEl.textContent = 'المجموع ' + sumOf(student, task);
         queueSave(student, task, stateEl);
         if (mode === 'task') renderSummary();
       });
@@ -239,7 +250,7 @@ if (typeof document !== 'undefined') {
     const right = el('div');
     right.appendChild(el('span', 'save-state', ''));
     right.appendChild(document.createTextNode(' '));
-    right.appendChild(el('span', 'sum-badge', 'المجموع ' + taskSum(student.tasks[task])));
+    right.appendChild(el('span', 'sum-badge', 'المجموع ' + sumOf(student, task) + (isOnlineTask(task) ? ' 🌐 أونلاين' : '')));
     head.appendChild(right);
     card.appendChild(head);
     card.appendChild(fieldsGrid(student, task));
@@ -274,7 +285,7 @@ if (typeof document !== 'undefined') {
       if (q && !s.name.toLowerCase().includes(q) && !s.code.toLowerCase().includes(q)) return false;
       if (quickFilter === 'missing' && currentTask !== 'pre') return s.tasks[currentTask].main === '';
       if (quickFilter === 'top' && currentTask !== 'pre') {
-        return s.tasks[currentTask].main !== '' && taskSum(s.tasks[currentTask]) >= 85;
+        return s.tasks[currentTask].main !== '' && sumOf(s, currentTask) >= 85;
       }
       if (quickFilter === 'risk') return studentStats(s).reasons.length > 0;
       return true;
@@ -287,11 +298,11 @@ if (typeof document !== 'undefined') {
       topBox.innerHTML = '<p class="hint">اختار تاسك عشان تشوف أوائله.</p>';
     } else {
       const top = students.filter((s) => s.tasks[currentTask].main !== '')
-        .sort((a, b) => taskSum(b.tasks[currentTask]) - taskSum(a.tasks[currentTask])).slice(0, 5);
+        .sort((a, b) => sumOf(b, currentTask) - sumOf(a, currentTask)).slice(0, 5);
       topBox.innerHTML = top.map((s, i) => `
         <div class="top-risk-row"><span class="risk-rank">${i + 1}</span>
           <span class="risk-name">${s.name}</span>
-          <b class="risk-score">${taskSum(s.tasks[currentTask])}</b></div>`).join('')
+          <b class="risk-score">${sumOf(s, currentTask)}</b></div>`).join('')
         || '<p class="hint">لسه مفيش درجات في التاسك ده.</p>';
     }
     const risk = students.map(studentStats).filter((x) => x.reasons.length)
@@ -308,8 +319,8 @@ if (typeof document !== 'undefined') {
       box.appendChild(stat('عرض فقط', 'Pre-diploma'));
       return;
     }
-    const sums = students.map((s) => s.tasks[currentTask])
-      .filter((t) => t.main !== '').map(taskSum);
+    const sums = students.filter((s) => s.tasks[currentTask].main !== '')
+      .map((s) => sumOf(s, currentTask));
     const avg = sums.length ? (sums.reduce((a, b) => a + b, 0) / sums.length).toFixed(1) : '—';
     box.appendChild(stat(sums.length + ' / ' + students.length, 'اترصد لهم'));
     box.appendChild(stat(avg, 'المتوسط'));
@@ -331,10 +342,10 @@ if (typeof document !== 'undefined') {
     if (showGroups) {
       TASK_GROUPS.forEach((g) => {
         box.appendChild(el('div', 'group-label', g.label));
-        g.tasks.forEach((t) => addChip(t, 'Task ' + t));
+        g.tasks.forEach((t) => addChip(t, 'Task ' + t + (isOnlineTask(t) ? ' 🌐' : '')));
       });
     } else {
-      for (let t = 1; t <= 17; t++) addChip(t, 'Task ' + t);
+      for (let t = 1; t <= 17; t++) addChip(t, 'Task ' + t + (isOnlineTask(t) ? ' 🌐' : ''));
     }
   }
   function renderStudentChips() {
@@ -371,8 +382,55 @@ if (typeof document !== 'undefined') {
     $('taskPicker').hidden = mode !== 'task';
     $('studentPicker').hidden = mode !== 'student';
     if (mode === 'task') { renderTaskChips(); renderSummary(); } else renderStudentChips();
+    renderOnlineBox();
     renderSideInsights();
     renderList();
+  }
+  function renderOnlineBox() {
+    const box = $('onlineBox');
+    if (!box) return;
+    const mayMark = me && (me.role === 'Owner' || me.role === 'Team Manager');
+    box.hidden = !(mode === 'task' && currentTask !== 'pre' && (mayMark || isOnlineTask(currentTask)));
+    const btn = $('onlineToggle');
+    btn.hidden = !mayMark;
+    btn.textContent = isOnlineTask(currentTask)
+      ? '🌐 Task ' + currentTask + ' أونلاين — دوس للإلغاء'
+      : 'تحديد Task ' + currentTask + ' كمحاضرة أونلاين 🌐';
+  }
+  $('onlineToggle').onclick = async () => {
+    if (!currentGroup || currentTask === 'pre') return;
+    const set = new Set(currentGroup.onlineTasks || []);
+    if (set.has(currentTask)) set.delete(currentTask); else set.add(currentTask);
+    try {
+      const out = await backend('setOnlineTasks', {
+        letter: currentGroup.letter, onlineTasks: [...set],
+      });
+      currentGroup = out.group;
+      const idx = groups.findIndex((g) => g.letter === currentGroup.letter);
+      if (idx !== -1) groups[idx] = currentGroup;
+      await writeOnlineConfigToSheet();
+      renderAll();
+    } catch (e) { alert(e.message); }
+  };
+  async function writeOnlineConfigToSheet() {
+    if (!currentGroup || !currentGroup.sheetId || !accessToken) return;
+    try {
+      const meta = await sheetsFetch(currentGroup.sheetId + '?fields=sheets.properties.title');
+      const titles = (meta.sheets || []).map((x) => x.properties.title);
+      if (!titles.includes('إعدادات')) {
+        await sheetsFetch(currentGroup.sheetId + ':batchUpdate', {
+          method: 'POST',
+          body: JSON.stringify({
+            requests: [{ addSheet: { properties: { title: 'إعدادات', hidden: true } } }],
+          }),
+        });
+      }
+      await sheetsFetch(currentGroup.sheetId + '/values/' +
+        encodeURIComponent('إعدادات!A1') + '?valueInputOption=RAW', {
+        method: 'PUT',
+        body: JSON.stringify({ values: [[JSON.stringify(currentGroup.onlineTasks || [])]] }),
+      });
+    } catch (e) { /* الموقع شغال من السجل، والشيت يتظبط بعدين */ }
   }
   $('modeTask').onclick = () => { mode = 'task'; renderAll(); };
   $('modeStudent').onclick = () => { mode = 'student'; renderAll(); };
@@ -606,12 +664,13 @@ if (typeof document !== 'undefined') {
   function studentStats(st) {
     const recorded = [];
     for (let t = 1; t <= 17; t++) {
-      if (st.tasks[t].main !== '') recorded.push(st.tasks[t]);
+      if (st.tasks[t].main !== '') recorded.push({ task: t, data: st.tasks[t] });
     }
     const avg = recorded.length
-      ? recorded.reduce((sum, t) => sum + taskSum(t), 0) / recorded.length : null;
-    const att = recorded.length
-      ? recorded.reduce((sum, t) => sum + (Number(t.attendance) || 0), 0) / recorded.length : null;
+      ? recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task)), 0) / recorded.length : null;
+    const attRecorded = recorded.filter((r) => !isOnlineTask(r.task));
+    const att = attRecorded.length
+      ? attRecorded.reduce((sum, r) => sum + (Number(r.data.attendance) || 0), 0) / attRecorded.length : null;
     const reasons = [];
     if (avg !== null && avg < 50) reasons.push('درجات قليلة');
     if (att !== null && att < 8) reasons.push('حضور قليل');
@@ -674,7 +733,7 @@ if (typeof document !== 'undefined') {
 
     const taskAvgs = [];
     for (let t = 1; t <= 17; t++) {
-      const vals = students.filter((st) => st.tasks[t].main !== '').map((st) => taskSum(st.tasks[t]));
+      const vals = students.filter((st) => st.tasks[t].main !== '').map((st) => sumOf(st, t));
       taskAvgs.push(vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null);
     }
     const pts = taskAvgs.map((avg, i) => avg === null ? null
