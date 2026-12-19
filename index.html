@@ -28,6 +28,8 @@
     <button id="mainTabLinks" class="top-tab" type="button">🔗 الربط</button>
     <button id="mainTabDashboard" class="top-tab" type="button">📈 لوحة المتابعة</button>
     <button id="mainTabTools" class="top-tab" type="button">🧰 الأدوات الجماعية</button>
+    <button id="mainTabTop" class="top-tab" type="button">🏆 المتميزين</button>
+    <button id="mainTabCerts" class="top-tab" type="button">🎓 الشهادات</button>
   </nav>
   <div class="top-actions">
     <span id="userEmail" class="user-email" hidden></span>
@@ -285,24 +287,8 @@
         <h2 class="dash-title">📊 المقارنة بين التاسكات</h2>
         <div id="comparisonTable"></div>
       </div>
-      <div class="card">
-        <h2 class="dash-title">🎓 الشهادات — أوائل الجروب</h2>
-        <p class="hint">شهادات جاهزة لأعلى 10 طلاب بمتوسط الدرجات.</p>
-        <button id="printCertsBtn" class="btn" type="button">🖨️ طباعة الشهادات</button>
-        <div id="certGrid" class="cert-grid"></div>
-      </div>
     </div>
 <div id="dashboardPane" hidden>
-      <div class="card">
-        <h2 class="dash-title">🎯 حصر التقييم من محاضرة إلى محاضرة</h2>
-        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
-          <label>من محاضرة <input id="lecFrom" type="number" min="1" max="17" value="1" style="width:90px"></label>
-          <label>إلى محاضرة <input id="lecTo" type="number" min="1" max="17" value="17" style="width:90px"></label>
-          <span class="hint">واستبعد أي محاضرة بالضغط عليها:</span>
-        </div>
-        <div id="excludeChips" class="chips" style="margin-top:10px"></div>
-        <p id="rangeHint" class="hint"></p>
-      </div>
       <div class="dash-top">
         <div class="card dash-overview">
           <h2 class="dash-title">نظرة عامة</h2>
@@ -334,14 +320,34 @@
           <div id="reasonChart"></div>
         </div>
       </div>
-      <div class="card">
-        <h2 class="dash-title">🏆 المتميزين</h2>
-        <div id="topStudents" class="top-students"></div>
-      </div>
       <div class="card dash-table-card">
 <h2 class="dash-title">تفاصيل أداء الطلاب</h2>
         <p class="hint">الطالب معرض للخطر لو متوسطه أقل من 50، أو حضوره أقل من 8 من 15، أو ناقصه 10 تاسكات أو أكتر.</p>
         <div class="table-wrap"><table id="detailsTable" class="details-table"></table></div>
+      </div>
+    </div>
+<div id="topPane" hidden>
+      <div class="card">
+        <h2 class="dash-title">🎯 حصر التقييم من محاضرة إلى محاضرة</h2>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+          <label>من محاضرة <input id="lecFrom" type="number" min="1" max="17" value="1" style="width:90px"></label>
+          <label>إلى محاضرة <input id="lecTo" type="number" min="1" max="17" value="17" style="width:90px"></label>
+          <span class="hint">واستبعد أي محاضرة بالضغط عليها:</span>
+        </div>
+        <div id="excludeChips" class="chips" style="margin-top:10px"></div>
+        <p id="rangeHint" class="hint"></p>
+      </div>
+      <div class="card">
+        <h2 class="dash-title">🏆 المتميزين</h2>
+        <div id="topStudents" class="top-students"></div>
+      </div>
+    </div>
+<div id="certsPane" hidden>
+      <div class="card">
+        <h2 class="dash-title">🎓 الشهادات — أوائل الجروب</h2>
+        <p class="hint">شهادات جاهزة لأعلى 10 طلاب بالمجموع الكلي حسب حصر المحاضرات.</p>
+        <button id="printCertsBtn" class="btn" type="button">🖨️ طباعة الشهادات</button>
+        <div id="certGrid" class="cert-grid"></div>
       </div>
     </div>
   </section>
