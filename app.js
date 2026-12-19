@@ -316,14 +316,35 @@ if (typeof document !== 'undefined') {
     titles.appendChild(el('h3', '', student.name));
     titles.appendChild(el('div', 'code', student.code));
     who.appendChild(titles); head.appendChild(who);
-    head.appendChild(el('span', 'save-state', 'عرض فقط — بتتعدل من تاباتها'));
+    const state = el('span', 'save-state', ''); head.appendChild(state);
     card.appendChild(head);
     const grid = el('div', 'pre-grid');
     PRE_LABELS.forEach((label, i) => {
       const box = el('div', 'field');
       box.appendChild(el('label', '', label + ' / 70'));
       const input = document.createElement('input');
-      input.value = student.pre[i] === '' ? '' : student.pre[i]; input.readOnly = true;
+      input.type = 'number'; input.min = '0'; input.max = '70'; input.step = 'any';
+      input.value = student.pre[i] === '' ? '' : student.pre[i];
+      input.disabled = !canEdit();
+      input.addEventListener('input', () => {
+        student.pre[i] = input.value === '' ? '' : Number(input.value);
+        clearTimeout(saveTimers[student.code + ':pre']);
+        state.textContent = '…'; state.className = 'save-state saving';
+        saveTimers[student.code + ':pre'] = setTimeout(async () => {
+          try {
+            await writeRange({ spreadsheetId: currentGroup.sheetId,
+              range: `'grade sheet'!C${student.row}:E${student.row}`,
+              values: [[student.pre[0]], [student.pre[1]], [student.pre[2]]] });
+            state.textContent = '✓ اتحفظ في الجماعي'; state.className = 'save-state saved';
+            if (currentGroup.syncUrl) {
+              fetch(currentGroup.syncUrl, { method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ code: student.code, fileId: studentFilesMap[student.code] || '' }) })
+                .then(() => { state.textContent = '✓ اتحفظ واتزامن للفردي'; }).catch(() => {});
+            }
+          } catch (e) { state.textContent = '❗ ' + e.message; state.className = 'save-state error'; }
+        }, 700);
+      });
       box.appendChild(input); grid.appendChild(box);
     });
     card.appendChild(grid);
@@ -366,7 +387,7 @@ if (typeof document !== 'undefined') {
     const box = $('summary'); box.innerHTML = '';
     if (currentTask === 'pre') {
       box.appendChild(stat(students.length, 'طالب'));
-      box.appendChild(stat('عرض فقط', 'Pre-diploma'));
+      box.appendChild(stat('قابلة للتعديل', 'Pre-diploma'));
       return;
     }
     const sums = students.filter((s) => s.tasks[currentTask].main !== '')
