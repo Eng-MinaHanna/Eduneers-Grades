@@ -765,12 +765,14 @@ if (typeof document !== 'undefined') {
     $('mainTabTools').classList.toggle('active', which === 'tools');
     $('mainTabTop').classList.toggle('active', which === 'top');
     $('mainTabCerts').classList.toggle('active', which === 'certs');
+    $('mainTabAnnounce').classList.toggle('active', which === 'announce');
     $('gradesPane').hidden = which !== 'grades';
     $('linksPane').hidden = which !== 'links';
     $('dashboardPane').hidden = which !== 'dashboard';
     $('toolsPane').hidden = which !== 'tools';
     $('topPane').hidden = which !== 'top';
     $('certsPane').hidden = which !== 'certs';
+    $('announcePane').hidden = which !== 'announce';
     document.body.classList.add('wide');
     if (which === 'links') {
       $('studentCodePreview').textContent = codePreview();
@@ -780,6 +782,7 @@ if (typeof document !== 'undefined') {
     if (which === 'tools') renderTools();
     if (which === 'top') renderDashboard();
     if (which === 'certs') renderTools();
+    if (which === 'announce') renderTools();
   }
   $('mainTabGrades').onclick = () => setMainTab('grades');
   $('mainTabLinks').onclick = () => setMainTab('links');
@@ -787,6 +790,7 @@ if (typeof document !== 'undefined') {
   $('mainTabTools').onclick = () => setMainTab('tools');
   $('mainTabTop').onclick = () => setMainTab('top');
   $('mainTabCerts').onclick = () => setMainTab('certs');
+  $('mainTabAnnounce').onclick = () => setMainTab('announce');
   setTimeout(() => {
     const saved = location.hash === '#tools' ? 'tools'
       : (localStorage.getItem('eduneers_grades_tab') || 'grades');
