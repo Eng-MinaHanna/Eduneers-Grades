@@ -82,9 +82,11 @@ function attitudeCombined(feedback, attitude) {
   if (a && b) return '';
   return (Number(feedback) || 0) + (Number(attitude) || 0);
 }
-function taskSum(t, online) {
+const excludedComps = {}; // task -> Set of component keys excluded from totals
+function taskSum(t, online, task) {
+  const ex = (task && excludedComps[task]) || null;
   return FIELDS.reduce((s, f) =>
-    s + (online && f.key === 'attendance' ? 0 : (Number(t[f.key]) || 0)), 0);
+    s + ((online && f.key === 'attendance') || (ex && ex.has(f.key)) ? 0 : (Number(t[f.key]) || 0)), 0);
 }
 /* تحويل قيم grade sheet A1:AE422 لطلاب */
 function parseStudents(values) {
@@ -787,7 +789,7 @@ if (typeof document !== 'undefined') {
   if (location.hash === '#tools') setTimeout(() => setMainTab('tools'), 800);
 
   /* لوحة المتابعة: نظرة عامة، نسبة خطر، توزيع مستوى، وجدول تفاصيل */
-  let lecFrom = 1, lecTo = 17; const excludedLecs = new Set();
+  let lecFrom = 1, lecTo = 17, selectedLec = 1; const excludedLecs = new Set();
   function inRange(t) { return t >= Math.min(lecFrom, lecTo) && t <= Math.max(lecFrom, lecTo) && !excludedLecs.has(t); }
   function rangeCount() { let n = 0; for (let t = 1; t <= 17; t++) if (inRange(t) && !isCancelledTask(t)) n++; return Math.max(1, n); }
   function studentStats(st) {
@@ -796,7 +798,7 @@ if (typeof document !== 'undefined') {
       if (st.tasks[t].main !== '' && !isCancelledTask(t) && inRange(t)) recorded.push({ task: t, data: st.tasks[t] });
     }
     const avg = recorded.length
-      ? recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task)), 0) / recorded.length : null;
+      ? recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task), r.task), 0) / recorded.length : null;
     const attRecorded = recorded.filter((r) => !isOnlineTask(r.task));
     const att = attRecorded.length
       ? attRecorded.reduce((sum, r) => sum + (Number(r.data.attendance) || 0), 0) / attRecorded.length : null;
@@ -805,7 +807,7 @@ if (typeof document !== 'undefined') {
     if (att !== null && att < 8) reasons.push('حضور قليل');
     if (rangeCount() - recorded.length >= 10) reasons.push('تاسكات ناقصة');
     const level = avg === null ? '—' : avg >= 85 ? 'ممتاز' : avg >= 70 ? 'جيد' : avg >= 50 ? 'مقبول' : 'ضعيف';
-    const total = recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task)), 0);
+    const total = recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task), r.task), 0);
     return { student: st, recorded: recorded.length, missing: rangeCount() - recorded.length, avg, total, att, reasons, level };
   }
   async function renderTools() {
@@ -823,7 +825,7 @@ if (typeof document !== 'undefined') {
     const rows = [];
     for (let t = 1; t <= 17; t++) {
       const vals = students.filter((st) => st.tasks[t].main !== '')
-        .map((st) => taskSum(st.tasks[t], isOnlineTask(t)));
+        .map((st) => taskSum(st.tasks[t], isOnlineTask(t), t));
       rows.push({ t, n: vals.length,
         avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
         max: vals.length ? Math.max(...vals) : null });
@@ -965,16 +967,36 @@ if (typeof document !== 'undefined') {
       lt.onchange = () => { lecTo = Math.min(17, Math.max(1, Number(lt.value) || 17)); renderDashboard(); };
     }
     if ($('excludeChips')) {
-      $('excludeChips').innerHTML = Array.from({length:17},(_,i)=>i+1).map(t =>
-        `<button type="button" class="chip ${excludedLecs.has(t)?'active':''}" data-exclude="${t}">${excludedLecs.has(t)?'🚫 مستبعدة ':''}محاضرة ${t}</button>`).join('');
+      $('excludeChips').innerHTML = Array.from({length:17},(_,i)=>i+1).map(t => {
+        const ex = excludedComps[t] ? [...excludedComps[t]] : [];
+        const mark = excludedLecs.has(t) ? '🚫 مستبعدة كلها ' : (ex.length ? `✂️ مستبعد منها ${ex.length} ` : '');
+        return `<button type="button" class="chip ${selectedLec===t?'active':''}" data-exclude="${t}">${mark}محاضرة ${t}</button>`;
+      }).join('');
       $('excludeChips').querySelectorAll('[data-exclude]').forEach(b => b.onclick = () => {
-        const t = Number(b.dataset.exclude);
-        excludedLecs.has(t) ? excludedLecs.delete(t) : excludedLecs.add(t);
+        selectedLec = Number(b.dataset.exclude);
+        renderDashboard();
+      });
+      const compLabels = { main:'📋 درجة التاسك', attendance:'✅ الحضور', feedback:'💬 الفيدباك', attitude:'⭐ السلوك Attitude', quiz:'📝 الكويز', bonus:'🎁 البونص' };
+      const cur = excludedComps[selectedLec] || new Set();
+      $('compChips').innerHTML =
+        `<button type="button" class="chip ${excludedLecs.has(selectedLec)?'active':''}" data-comp="all">${excludedLecs.has(selectedLec)?'🚫':'✂️'} استبعاد محاضرة ${selectedLec} كلها</button>` +
+        Object.keys(compLabels).map(k =>
+          `<button type="button" class="chip ${cur.has(k)?'active':''}" data-comp="${k}">${cur.has(k)?'🚫 مستبعد: ':''}${compLabels[k]}</button>`).join('');
+      $('compChips').querySelectorAll('[data-comp]').forEach(b => b.onclick = () => {
+        const k = b.dataset.comp;
+        if (k === 'all') {
+          excludedLecs.has(selectedLec) ? excludedLecs.delete(selectedLec) : excludedLecs.add(selectedLec);
+        } else {
+          if (!excludedComps[selectedLec]) excludedComps[selectedLec] = new Set();
+          excludedComps[selectedLec].has(k) ? excludedComps[selectedLec].delete(k) : excludedComps[selectedLec].add(k);
+          if (!excludedComps[selectedLec].size) delete excludedComps[selectedLec];
+        }
         renderDashboard();
       });
       $('rangeHint').textContent = `الحصر الحالي: من محاضرة ${Math.min(lecFrom,lecTo)} إلى ${Math.max(lecFrom,lecTo)}` +
         (excludedLecs.size ? ` · مستبعد: ${[...excludedLecs].sort((a,b)=>a-b).join('، ')}` : ' · مفيش محاضرات مستبعدة') +
-        ` · المجموع والمتوسط والمتميزين محسوبين على ${rangeCount()} محاضرة.`;
+        ` · المجموع والمتوسط والمتميزين محسوبين على ${rangeCount()} محاضرة.` +
+        (Object.keys(excludedComps).length ? ` · استبعاد بنود: ${Object.entries(excludedComps).map(([t,set])=>`محاضرة ${t} (${[...set].join('، ')})`).join(' · ')}` : '');
     }
     const stats = students.map(studentStats);
     const withAvg = stats.filter((x) => x.avg !== null);
