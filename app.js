@@ -822,6 +822,21 @@ if (typeof document !== 'undefined') {
   let lecFrom = 1, lecTo = 17, selectedLec = 1; const excludedLecs = new Set();
   function inRange(t) { return t >= Math.min(lecFrom, lecTo) && t <= Math.max(lecFrom, lecTo) && !excludedLecs.has(t); }
   function rangeCount() { let n = 0; for (let t = 1; t <= 17; t++) if (inRange(t) && !isCancelledTask(t)) n++; return Math.max(1, n); }
+  /* محاضرات الحضور المحسوبة (نفس تعريف أهلية الشهادة بالظبط): أوفلاين،
+     غير ملغية، داخل الحصر، بند الحضور مش مستبعد، واتاخد فيها حضور فعلياً
+     للجروب (طالب واحد على الأقل عنده قيمة حضور). غياب الطالب (فاضي) بصفر،
+     والمحاضرة اللي لسه ما اتاخدش فيها حضور لأي حد بره المقام. */
+  function attendanceLectures() {
+    const lectures = [];
+    for (let t = 1; t <= 17; t++) {
+      if (!inRange(t) || isCancelledTask(t) || isOnlineTask(t)) continue;
+      if (excludedComps[t] && excludedComps[t].has('attendance')) continue;
+      if (students.some((st) => st.tasks[t].attendance !== '' && st.tasks[t].attendance != null)) {
+        lectures.push(t);
+      }
+    }
+    return lectures;
+  }
   function studentStats(st) {
     const recorded = [];
     for (let t = 1; t <= 17; t++) {
@@ -829,9 +844,9 @@ if (typeof document !== 'undefined') {
     }
     const avg = recorded.length
       ? recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task), r.task), 0) / recorded.length : null;
-    const attRecorded = recorded.filter((r) => !isOnlineTask(r.task));
-    const att = attRecorded.length
-      ? attRecorded.reduce((sum, r) => sum + (Number(r.data.attendance) || 0), 0) / attRecorded.length : null;
+    const attLectures = attendanceLectures();
+    const att = attLectures.length
+      ? attLectures.reduce((sum, t) => sum + (Number(st.tasks[t].attendance) || 0), 0) / attLectures.length : null;
     const reasons = [];
     if (avg !== null && avg < 50) reasons.push('درجات قليلة');
     if (att !== null && att < 8) reasons.push('حضور قليل');
@@ -1033,8 +1048,9 @@ if (typeof document !== 'undefined') {
     const withAvg = stats.filter((x) => x.avg !== null);
     const overall = withAvg.length
       ? withAvg.reduce((sum, x) => sum + x.avg, 0) / withAvg.length : 0;
-    const attPct = withAvg.length
-      ? Math.round(100 * withAvg.reduce((sum, x) => sum + (x.att || 0), 0) / withAvg.length / 15) : 0;
+    const withAtt = stats.filter((x) => x.att !== null);
+    const attPct = withAtt.length
+      ? Math.round(100 * withAtt.reduce((sum, x) => sum + x.att, 0) / withAtt.length / 15) : 0;
     const recordedPct = students.length
       ? Math.round(100 * stats.reduce((sum, x) => sum + x.recorded, 0) / (students.length * rangeCount())) : 0;
     const atRisk = stats.filter((x) => x.reasons.length)
@@ -1518,23 +1534,18 @@ if (typeof document !== 'undefined') {
       return out ? out.charAt(0).toUpperCase() + out.slice(1) : out;
     }).join(' ');
   }
-  /* أهلية الشهادة بس (مش متوسطات اللوحة/المتميزين):
-     الحضور على المحاضرات الأوفلاين غير الملغية داخل الحصر اللي اتاخد فيها
-     حضور فعلياً للجروب (طالب واحد على الأقل عنده قيمة حضور)، وبند الحضور
-     المستبعد بره المقام؛ غياب الطالب (فاضي) بصفر. الأونلاين ما يتحسبش أبداً.
+  /* أهلية الشهادة: الحضور بنفس مقام اللوحة/المتميزين (attendanceLectures:
+     أوفلاين غير ملغية داخل الحصر اتاخد فيها حضور فعلياً للجروب، وبند الحضور
+     المستبعد بره المقام؛ الفاضي بصفر، والأونلاين ما يتحسبش أبداً).
      التاسكات: main المسجل / محاضرات الحصر غير الملغية، والمحاضرة اللي بند
      الـmain مستبعد منها بره البسط والمقام. مقام صفر = الشرط ناجح (100%). */
   function certEligibleList() {
     const compExcluded = (t, key) => !!(excludedComps[t] && excludedComps[t].has(key));
-    const attLectures = [];
+    const attLectures = attendanceLectures();
     const taskLectures = [];
     for (let t = 1; t <= 17; t++) {
       if (!inRange(t) || isCancelledTask(t)) continue;
       if (!compExcluded(t, 'main')) taskLectures.push(t);
-      if (!isOnlineTask(t) && !compExcluded(t, 'attendance') &&
-          students.some((st) => st.tasks[t].attendance !== '' && st.tasks[t].attendance != null)) {
-        attLectures.push(t);
-      }
     }
     return students.map(studentStats).map((x) => {
       const attSum = attLectures.reduce((sum, t) => sum + (Number(x.student.tasks[t].attendance) || 0), 0);
