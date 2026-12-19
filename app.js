@@ -794,7 +794,8 @@ if (typeof document !== 'undefined') {
     if (att !== null && att < 8) reasons.push('حضور قليل');
     if ((17 - cancelledTasks.length) - recorded.length >= 10) reasons.push('تاسكات ناقصة');
     const level = avg === null ? '—' : avg >= 85 ? 'ممتاز' : avg >= 70 ? 'جيد' : avg >= 50 ? 'مقبول' : 'ضعيف';
-    return { student: st, recorded: recorded.length, missing: (17 - cancelledTasks.length) - recorded.length, avg, att, reasons, level };
+    const total = recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task)), 0);
+    return { student: st, recorded: recorded.length, missing: (17 - cancelledTasks.length) - recorded.length, avg, total, att, reasons, level };
   }
   async function renderTools() {
     $('bulkTask').innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
@@ -824,7 +825,7 @@ if (typeof document !== 'undefined') {
         `<td>${isCancelledTask(r.t) ? '🚫 ملغي' : isOnlineTask(r.t) ? '🌐 أونلاين' : '✅'}</td></tr>`).join('') +
       '</tbody></table></div>';
     const top = students.map(studentStats).filter((x) => x.avg !== null)
-      .sort((a, b) => b.avg - a.avg).slice(0, 10);
+      .sort((a, b) => b.total - a.total).slice(0, 10);
     $('certGrid').innerHTML = top.map((x, i) =>
       `<div class="certificate">
          <div class="cert-logo">⚡ Eduneers</div>
@@ -832,7 +833,7 @@ if (typeof document !== 'undefined') {
          <p>تُمنح هذه الشهادة إلى</p>
          <div class="cert-name">${x.student.name}</div>
          <p>${x.student.code} · Group ${currentGroup ? currentGroup.letter : ''}</p>
-         <p>لتميّزه وحصوله على المركز ${i + 1} بمتوسط ${x.avg.toFixed(1)}</p>
+         <p>لتميّزه وحصوله على المركز ${i + 1} بمجموع كلي ${x.total.toFixed(0)}</p>
        </div>`).join('') || '<p class="hint">لسه مفيش درجات كفاية للشهادات.</p>';
   }
   function renderBulkGrid() {
@@ -1026,13 +1027,13 @@ if (typeof document !== 'undefined') {
         <span>${n}</span></div>`).join('');
 
     const medals = ['🥇', '🥈', '🥉'];
-    const distinguished = withAvg.slice().sort((a, b) => b.avg - a.avg).slice(0, 10);
+    const distinguished = withAvg.slice().sort((a, b) => b.total - a.total).slice(0, 10);
     $('topStudents').innerHTML = distinguished.map((x, i) => `
       <div class="top-student ${i < 3 ? 'podium' : ''}">
         <div class="top-student-rank">${medals[i] || (i + 1)}</div>
         <div class="top-student-name">${x.student.name}</div>
         <div class="code" dir="ltr">${x.student.code}</div>
-        <div class="top-student-avg">${x.avg.toFixed(1)}</div>
+        <div class="top-student-avg">${x.total.toFixed(0)}</div><div class="hint">المجموع الكلي</div>
         <div class="hint">حضور ${x.att === null ? '—' : Math.round(100 * x.att / 15) + '%'} · ${x.recorded}/17 تاسك</div>
       </div>`).join('') || '<p class="hint">لسه مفيش درجات مرصودة.</p>';
 
