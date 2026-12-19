@@ -758,6 +758,7 @@ if (typeof document !== 'undefined') {
     $('studentCodePreview').textContent = codePreview();
   });
   function setMainTab(which) {
+    try { localStorage.setItem('eduneers_grades_tab', which); } catch (e) {}
     $('mainTabGrades').classList.toggle('active', which === 'grades');
     $('mainTabLinks').classList.toggle('active', which === 'links');
     $('mainTabDashboard').classList.toggle('active', which === 'dashboard');
@@ -786,7 +787,11 @@ if (typeof document !== 'undefined') {
   $('mainTabTools').onclick = () => setMainTab('tools');
   $('mainTabTop').onclick = () => setMainTab('top');
   $('mainTabCerts').onclick = () => setMainTab('certs');
-  if (location.hash === '#tools') setTimeout(() => setMainTab('tools'), 800);
+  setTimeout(() => {
+    const saved = location.hash === '#tools' ? 'tools'
+      : (localStorage.getItem('eduneers_grades_tab') || 'grades');
+    if (saved !== 'grades') setMainTab(saved);
+  }, 800);
 
   /* لوحة المتابعة: نظرة عامة، نسبة خطر، توزيع مستوى، وجدول تفاصيل */
   let lecFrom = 1, lecTo = 17, selectedLec = 1; const excludedLecs = new Set();
