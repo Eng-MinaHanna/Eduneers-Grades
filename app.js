@@ -547,7 +547,7 @@ if (typeof document !== 'undefined') {
   /* ---------- الدخول والصلاحيات ----------
      الهوية من Backend المنظومة (جلسة دائمة لحد الخروج اليدوي)،
      وصلاحية الشيتات من جوجل بتوكن منفصل بيتجدد بصمت. */
-  const SESSION_KEY = 'eduneers_grades_session';
+  const SESSION_KEY = 'eduneers_shared_session';
   const CACHE_KEY = 'eduneers_grades_cache';
   const AUTH_KEY = 'gk-auth';
   const LAST_GROUP_KEY = 'eduneers_grades_group';
@@ -1683,3 +1683,12 @@ if (typeof document !== 'undefined') {
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 })();
+
+/* تزامن فوري للدخول والخروج بين المواقع التلاتة */
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'eduneers_shared_session') return;
+  const mine = localStorage.getItem('eduneers_shared_session');
+  if ((e.newValue || null) !== (mine || null)) location.reload();
+  else location.reload();
+});
+/* eduneers_shared_session_sync */
