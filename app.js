@@ -779,10 +779,13 @@ if (typeof document !== 'undefined') {
   if (location.hash === '#tools') setTimeout(() => setMainTab('tools'), 800);
 
   /* لوحة المتابعة: نظرة عامة، نسبة خطر، توزيع مستوى، وجدول تفاصيل */
+  let lecFrom = 1, lecTo = 17; const excludedLecs = new Set();
+  function inRange(t) { return t >= Math.min(lecFrom, lecTo) && t <= Math.max(lecFrom, lecTo) && !excludedLecs.has(t); }
+  function rangeCount() { let n = 0; for (let t = 1; t <= 17; t++) if (inRange(t) && !isCancelledTask(t)) n++; return Math.max(1, n); }
   function studentStats(st) {
     const recorded = [];
     for (let t = 1; t <= 17; t++) {
-      if (st.tasks[t].main !== '' && !isCancelledTask(t)) recorded.push({ task: t, data: st.tasks[t] });
+      if (st.tasks[t].main !== '' && !isCancelledTask(t) && inRange(t)) recorded.push({ task: t, data: st.tasks[t] });
     }
     const avg = recorded.length
       ? recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task)), 0) / recorded.length : null;
@@ -792,10 +795,10 @@ if (typeof document !== 'undefined') {
     const reasons = [];
     if (avg !== null && avg < 50) reasons.push('درجات قليلة');
     if (att !== null && att < 8) reasons.push('حضور قليل');
-    if ((17 - cancelledTasks.length) - recorded.length >= 10) reasons.push('تاسكات ناقصة');
+    if (rangeCount() - recorded.length >= 10) reasons.push('تاسكات ناقصة');
     const level = avg === null ? '—' : avg >= 85 ? 'ممتاز' : avg >= 70 ? 'جيد' : avg >= 50 ? 'مقبول' : 'ضعيف';
     const total = recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task)), 0);
-    return { student: st, recorded: recorded.length, missing: (17 - cancelledTasks.length) - recorded.length, avg, total, att, reasons, level };
+    return { student: st, recorded: recorded.length, missing: rangeCount() - recorded.length, avg, total, att, reasons, level };
   }
   async function renderTools() {
     $('bulkTask').innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
@@ -947,6 +950,24 @@ if (typeof document !== 'undefined') {
   };
   $('printCertsBtn').onclick = () => window.print();
   function renderDashboard() {
+    const lf = $('lecFrom'), lt = $('lecTo');
+    if (lf && !lf.dataset.wired) {
+      lf.dataset.wired = '1';
+      lf.onchange = () => { lecFrom = Math.min(17, Math.max(1, Number(lf.value) || 1)); renderDashboard(); };
+      lt.onchange = () => { lecTo = Math.min(17, Math.max(1, Number(lt.value) || 17)); renderDashboard(); };
+    }
+    if ($('excludeChips')) {
+      $('excludeChips').innerHTML = Array.from({length:17},(_,i)=>i+1).map(t =>
+        `<button type="button" class="chip ${excludedLecs.has(t)?'active':''}" data-exclude="${t}">${excludedLecs.has(t)?'🚫 مستبعدة ':''}محاضرة ${t}</button>`).join('');
+      $('excludeChips').querySelectorAll('[data-exclude]').forEach(b => b.onclick = () => {
+        const t = Number(b.dataset.exclude);
+        excludedLecs.has(t) ? excludedLecs.delete(t) : excludedLecs.add(t);
+        renderDashboard();
+      });
+      $('rangeHint').textContent = `الحصر الحالي: من محاضرة ${Math.min(lecFrom,lecTo)} إلى ${Math.max(lecFrom,lecTo)}` +
+        (excludedLecs.size ? ` · مستبعد: ${[...excludedLecs].sort((a,b)=>a-b).join('، ')}` : ' · مفيش محاضرات مستبعدة') +
+        ` · المجموع والمتوسط والمتميزين محسوبين على ${rangeCount()} محاضرة.`;
+    }
     const stats = students.map(studentStats);
     const withAvg = stats.filter((x) => x.avg !== null);
     const overall = withAvg.length
@@ -954,7 +975,7 @@ if (typeof document !== 'undefined') {
     const attPct = withAvg.length
       ? Math.round(100 * withAvg.reduce((sum, x) => sum + (x.att || 0), 0) / withAvg.length / 15) : 0;
     const recordedPct = students.length
-      ? Math.round(100 * stats.reduce((sum, x) => sum + x.recorded, 0) / (students.length * Math.max(1, 17 - cancelledTasks.length))) : 0;
+      ? Math.round(100 * stats.reduce((sum, x) => sum + x.recorded, 0) / (students.length * rangeCount())) : 0;
     const atRisk = stats.filter((x) => x.reasons.length)
       .sort((a, b) => (a.avg ?? 999) - (b.avg ?? 999));
     const riskPct = students.length ? Math.round(100 * atRisk.length / students.length) : 0;
@@ -1034,7 +1055,7 @@ if (typeof document !== 'undefined') {
         <div class="top-student-name">${x.student.name}</div>
         <div class="code" dir="ltr">${x.student.code}</div>
         <div class="top-student-avg">${x.total.toFixed(0)}</div><div class="hint">المجموع الكلي</div>
-        <div class="hint">حضور ${x.att === null ? '—' : Math.round(100 * x.att / 15) + '%'} · ${x.recorded}/17 تاسك</div>
+        <div class="hint">حضور ${x.att === null ? '—' : Math.round(100 * x.att / 15) + '%'} · ${x.recorded}/${rangeCount()} تاسك</div>
       </div>`).join('') || '<p class="hint">لسه مفيش درجات مرصودة.</p>';
 
     const flag = (on, text) => on ? `<span class="flag-on">${text}</span>` : '<span class="flag-off">—</span>';

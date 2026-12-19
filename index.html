@@ -293,6 +293,16 @@
       </div>
     </div>
 <div id="dashboardPane" hidden>
+      <div class="card">
+        <h2 class="dash-title">🎯 حصر التقييم من محاضرة إلى محاضرة</h2>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:end">
+          <label>من محاضرة <input id="lecFrom" type="number" min="1" max="17" value="1" style="width:90px"></label>
+          <label>إلى محاضرة <input id="lecTo" type="number" min="1" max="17" value="17" style="width:90px"></label>
+          <span class="hint">واستبعد أي محاضرة بالضغط عليها:</span>
+        </div>
+        <div id="excludeChips" class="chips" style="margin-top:10px"></div>
+        <p id="rangeHint" class="hint"></p>
+      </div>
       <div class="dash-top">
         <div class="card dash-overview">
           <h2 class="dash-title">نظرة عامة</h2>
