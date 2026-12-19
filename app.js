@@ -334,7 +334,7 @@ if (typeof document !== 'undefined') {
           try {
             await writeRange({ spreadsheetId: currentGroup.sheetId,
               range: `'grade sheet'!C${student.row}:E${student.row}`,
-              values: [[student.pre[0]], [student.pre[1]], [student.pre[2]]] });
+              values: [[student.pre[0], student.pre[1], student.pre[2]]] });
             state.textContent = '✓ اتحفظ في الجماعي'; state.className = 'save-state saved';
             if (currentGroup.syncUrl) {
               fetch(currentGroup.syncUrl, { method: 'POST',
