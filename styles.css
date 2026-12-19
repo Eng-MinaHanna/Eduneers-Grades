@@ -632,3 +632,22 @@ a{color:#4cc3ff}
 
 /* درجات للكل شاشة كاملة */
 .bulk-full{grid-column:1 / -1 !important;width:100% !important}
+
+/* مصمم الشهادات */
+.cert-designer{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:start}
+@media (max-width:900px){.cert-designer{grid-template-columns:1fr}}
+.cert-stage{position:relative;margin-top:14px;border:1px solid #263449;border-radius:14px;overflow:hidden;background:#0c1118;touch-action:none}
+.cert-stage img{display:block;width:100%;height:auto}
+.cert-guide{position:absolute;background:rgba(76,195,255,.55);pointer-events:none;z-index:3}
+.guide-v{top:0;bottom:0;left:50%;width:1px}
+.guide-h{left:0;right:0;top:50%;height:1px}
+.cert-guide.snapped{background:#ffb020;box-shadow:0 0 8px #ffb020}
+.cert-name-preview{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;cursor:grab;z-index:4;
+  padding:2px 8px;border:1px dashed rgba(255,176,32,.0);border-radius:8px;user-select:none;-webkit-user-select:none;touch-action:none}
+.cert-name-preview:hover{border-color:rgba(255,176,32,.8)}
+.cert-name-preview:active{cursor:grabbing;border-color:#ffb020}
+.cert-controls{display:flex;flex-direction:column;gap:12px}
+.cert-controls label{display:flex;flex-direction:column;gap:6px}
+.cert-eligible-row{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:center;
+  padding:10px 0;border-bottom:1px solid #263449}
+@media (max-width:700px){.cert-eligible-row{grid-template-columns:1fr}}

@@ -867,6 +867,7 @@ if (typeof document !== 'undefined') {
         `<td>${r.avg === null ? '—' : r.avg.toFixed(1)}</td><td>${r.max === null ? '—' : r.max}</td>` +
         `<td>${isCancelledTask(r.t) ? '🚫 ملغي' : isOnlineTask(r.t) ? '🌐 أونلاين' : '✅'}</td></tr>`).join('') +
       '</tbody></table></div>';
+    renderCertDesigner();
     const top = students.map(studentStats).filter((x) => x.avg !== null)
       .sort((a, b) => b.total - a.total).slice(0, 10);
     $('certGrid').innerHTML = top.map((x, i) =>
@@ -1479,6 +1480,194 @@ if (typeof document !== 'undefined') {
     document.getElementById('sidebarClose').onclick = closeSidebar;
     document.getElementById('sidebarOverlay').onclick = closeSidebar;
   }
+
+  /* ---------- مصمم الشهادات: صورة + سحب الاسم + خطوط + مستحقون ---------- */
+  const CERT_FONTS = ['Playfair Display','Cinzel','Great Vibes','Allura','Pinyon Script','Alex Brush',
+    'Dancing Script','Parisienne','Sacramento','Tangerine','Marcellus','Cormorant Garamond','EB Garamond',
+    'Lora','Merriweather','Montserrat','Poppins','Raleway','Oswald','Bebas Neue','Anton','Lobster',
+    'Pacifico','Satisfy','Kaushan Script','Amatic SC','Caveat','Shadows Into Light','Indie Flower',
+    'Permanent Marker','Abril Fatface','Alfa Slab One','Righteous','Fredoka','Quicksand','Nunito',
+    'Rubik','Cairo','Tajawal','Amiri','Scheherazade New','Reem Kufi','El Messiri','Marhey','Lemonada',
+    'Italiana','Cormorant SC','Cinzel Decorative','Meddon','Herr Von Muellerhoff','Monsieur La Doulaise'];
+  const certState = Object.assign(
+    { x: 50, y: 50, font: 'Great Vibes', size: 45, color: '#1a2a4a', bold: false, spacing: 0, attMin: 75, taskMin: 75 },
+    JSON.parse(localStorage.getItem('eduneers_cert_design') || '{}'));
+  let certImage = null, certPreviewName = 'Student Name';
+  const certEnNames = JSON.parse(localStorage.getItem('eduneers_cert_en_names') || '{}');
+  function saveCertState() { localStorage.setItem('eduneers_cert_design', JSON.stringify(certState)); }
+  function transliterate(name) {
+    const map = { 'ا':'a','أ':'a','إ':'e','آ':'a','ب':'b','ت':'t','ث':'th','ج':'g','ح':'h','خ':'kh',
+      'د':'d','ذ':'z','ر':'r','ز':'z','س':'s','ش':'sh','ص':'s','ض':'d','ط':'t','ظ':'z','ع':'a',
+      'غ':'gh','ف':'f','ق':'q','ك':'k','ل':'l','م':'m','ن':'n','ه':'h','ة':'a','و':'w','ي':'y',
+      'ى':'a','ؤ':'o','ئ':'e','ء':'','َ':'a','ُ':'o','ِ':'e','ّ':'','ْ':'' };
+    const common = { 'محمد':'Mohamed','أحمد':'Ahmed','احمد':'Ahmed','محمود':'Mahmoud','يوسف':'Youssef',
+      'عبدالرحمن':'Abdelrahman','عبد':'Abd','الرحمن':'Elrahman','حسن':'Hassan','حسين':'Hussein',
+      'علي':'Ali','عمر':'Omar','عمرو':'Amr','خالد':'Khaled','سعيد':'Saeed','إبراهيم':'Ibrahim',
+      'ابراهيم':'Ibrahim','إسماعيل':'Ismail','اسماعيل':'Ismail','مصطفى':'Mostafa','كريم':'Karim',
+      'طارق':'Tarek','سامح':'Sameh','هاني':'Hany','وليد':'Walid','عماد':'Emad','جمال':'Gamal',
+      'عادل':'Adel','رجب':'Ragab','خير':'Kheir','ياسين':'Yassin','نصر':'Nasr','عصام':'Essam',
+      'علام':'Allam','عويس':'Oweis','دسوقي':'Desouky','إسراء':'Esraa','اسراء':'Esraa','منار':'Manar',
+      'فاطمة':'Fatma','مريم':'Mariam','نور':'Nour','سارة':'Sara','هبة':'Heba','دينا':'Dina',
+      'الله':'Allah','الدين':'Eldin','حافظ':'Hafez','عبدالفتاح':'Abdelfattah','عبدالعزيز':'Abdelaziz',
+      'هشام':'Hesham','راضي':'Rady','عماد':'Emad','ابو':'Abu','الغيط':'Elgheit','سالم':'Salem' };
+    return String(name || '').trim().split(/\s+/).map((w) => {
+      if (common[w]) return common[w];
+      let out = '';
+      for (const ch of w) out += (map[ch] !== undefined ? map[ch] : ch);
+      out = out.replace(/^al(?=[bcdfgklmnqrstz])/, 'el');
+      return out ? out.charAt(0).toUpperCase() + out.slice(1) : out;
+    }).join(' ');
+  }
+  function certEligibleList() {
+    return students.map(studentStats).map((x) => ({
+      ...x,
+      attPct: x.att === null ? 0 : Math.round(100 * x.att / 15),
+      taskPct: Math.round(100 * x.recorded / rangeCount()),
+    })).filter((x) => x.attPct >= certState.attMin && x.taskPct >= certState.taskMin)
+      .sort((a, b) => b.total - a.total);
+  }
+  function enNameOf(x) {
+    return certEnNames[x.student.code] || transliterate(x.student.name);
+  }
+  function applyCertPreview() {
+    const el = $('certNamePreview'); if (!el) return;
+    el.textContent = certPreviewName;
+    el.style.left = certState.x + '%'; el.style.top = certState.y + '%';
+    el.style.fontFamily = `'${certState.font}', serif`;
+    const stage = $('certStage');
+    el.style.fontSize = (stage.clientWidth * certState.size / 1000) + 'px';
+    el.style.color = certState.color;
+    el.style.fontWeight = certState.bold ? '700' : '400';
+    el.style.letterSpacing = (certState.spacing / 10) + 'px';
+    $('certPos').textContent = `مكان الاسم: أفقي ${certState.x.toFixed(1)}% · رأسي ${certState.y.toFixed(1)}%` +
+      (Math.abs(certState.x - 50) < 0.01 ? ' · في نص العرض بالظبط' : '') +
+      (Math.abs(certState.y - 50) < 0.01 ? ' · في نص الطول بالظبط' : '');
+    $('certSizeVal').textContent = certState.size;
+    $('certSpacingVal').textContent = certState.spacing;
+  }
+  function renderCertDesigner() {
+    const sel = $('certFont'); if (!sel) return;
+    if (!sel.options.length) {
+      const link = document.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = 'https://fonts.googleapis.com/css2?family=' +
+        CERT_FONTS.map((f) => f.replace(/ /g, '+') + ':wght@400;700').join('&family=') + '&display=swap';
+      document.head.appendChild(link);
+      sel.innerHTML = CERT_FONTS.map((f) =>
+        `<option value="${f}" style="font-family:'${f}',serif;font-size:18px">${f}</option>`).join('');
+      sel.value = certState.font;
+      $('certSize').value = certState.size; $('certColor').value = certState.color;
+      $('certBold').checked = certState.bold; $('certSpacing').value = certState.spacing;
+      $('certAttMin').value = certState.attMin; $('certTaskMin').value = certState.taskMin;
+      sel.onchange = () => { certState.font = sel.value; saveCertState(); applyCertPreview(); };
+      $('certSize').oninput = (e) => { certState.size = Number(e.target.value); saveCertState(); applyCertPreview(); };
+      $('certColor').oninput = (e) => { certState.color = e.target.value; saveCertState(); applyCertPreview(); };
+      $('certBold').onchange = (e) => { certState.bold = e.target.checked; saveCertState(); applyCertPreview(); };
+      $('certSpacing').oninput = (e) => { certState.spacing = Number(e.target.value); saveCertState(); applyCertPreview(); };
+      $('certAttMin').onchange = (e) => { certState.attMin = Number(e.target.value) || 0; saveCertState(); renderCertDesigner(); };
+      $('certTaskMin').onchange = (e) => { certState.taskMin = Number(e.target.value) || 0; saveCertState(); renderCertDesigner(); };
+      $('certImgInput').onchange = (e) => {
+        const file = e.target.files[0]; if (!file) return;
+        const img = new Image();
+        img.onload = () => {
+          certImage = img;
+          $('certImg').src = img.src;
+          $('certStage').hidden = false;
+          $('certImgInfo').textContent = `الصورة: ${img.naturalWidth}×${img.naturalHeight} بكسل — التصدير بنفس الجودة.`;
+          applyCertPreview();
+        };
+        img.src = URL.createObjectURL(file);
+      };
+      // السحب بالماوس واللمس مع خطوط إرشادية وتثبيت في النص
+      const stage = $('certStage'), nameEl = $('certNamePreview');
+      let dragging = false;
+      nameEl.addEventListener('pointerdown', (e) => {
+        dragging = true; nameEl.setPointerCapture(e.pointerId);
+        $('guideV').hidden = false; $('guideH').hidden = false;
+        e.preventDefault();
+      });
+      nameEl.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const r = stage.getBoundingClientRect();
+        let x = 100 * (e.clientX - r.left) / r.width;
+        let y = 100 * (e.clientY - r.top) / r.height;
+        x = Math.min(100, Math.max(0, x)); y = Math.min(100, Math.max(0, y));
+        const snapX = Math.abs(x - 50) * r.width / 100 <= 8;
+        const snapY = Math.abs(y - 50) * r.height / 100 <= 8;
+        if (snapX) x = 50;
+        if (snapY) y = 50;
+        $('guideV').classList.toggle('snapped', snapX);
+        $('guideH').classList.toggle('snapped', snapY);
+        certState.x = x; certState.y = y;
+        applyCertPreview();
+      });
+      const endDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        $('guideV').hidden = true; $('guideH').hidden = true;
+        saveCertState();
+      };
+      nameEl.addEventListener('pointerup', endDrag);
+      nameEl.addEventListener('pointercancel', endDrag);
+      window.addEventListener('resize', applyCertPreview);
+      $('certGenAll').onclick = async () => {
+        const list = certEligibleList();
+        if (!certImage) { $('certStatus').textContent = '❗ ارفع صورة الشهادة الأول.'; return; }
+        if (!list.length) { $('certStatus').textContent = '❗ مفيش مستحقين بالنسب دي.'; return; }
+        for (let i = 0; i < list.length; i++) {
+          $('certStatus').textContent = `⏳ بنولّد شهادة ${i + 1} من ${list.length}: ${enNameOf(list[i])}…`;
+          await downloadCert(list[i]);
+          await new Promise((r) => setTimeout(r, 600));
+        }
+        $('certStatus').textContent = `✅ تم توليد ${list.length} شهادة. لو المتصفح سأل عن تنزيل ملفات متعددة، وافق.`;
+      };
+    }
+    const list = certEligibleList();
+    if (list.length && certPreviewName === 'Student Name') certPreviewName = enNameOf(list[0]);
+    $('certEligible').innerHTML = list.length ? list.map((x) => `
+      <div class="cert-eligible-row">
+        <span>${x.student.name}<small class="hint"> ${x.student.code} · حضور ${x.attPct}% · تاسكات ${x.taskPct}%</small></span>
+        <input dir="ltr" data-en-name="${x.student.code}" value="${enNameOf(x).replace(/"/g, '&quot;')}" aria-label="الاسم بالإنجليزي">
+        <button class="btn small" type="button" data-gen-cert="${x.student.code}">⬇️ شهادته</button>
+      </div>`).join('')
+      : '<p class="hint">مفيش متدرب عدّى نسب الحضور والتاسكات دي لسه.</p>';
+    $('certEligible').querySelectorAll('[data-en-name]').forEach((input) => {
+      input.oninput = () => {
+        certEnNames[input.dataset.enName] = input.value;
+        localStorage.setItem('eduneers_cert_en_names', JSON.stringify(certEnNames));
+        certPreviewName = input.value || 'Student Name';
+        applyCertPreview();
+      };
+      input.onfocus = () => { certPreviewName = input.value || 'Student Name'; applyCertPreview(); };
+    });
+    $('certEligible').querySelectorAll('[data-gen-cert]').forEach((btn) => {
+      btn.onclick = async () => {
+        const x = certEligibleList().find((y) => y.student.code === btn.dataset.genCert);
+        if (!certImage) { $('certStatus').textContent = '❗ ارفع صورة الشهادة الأول.'; return; }
+        if (x) { await downloadCert(x); $('certStatus').textContent = `✅ اتولدت شهادة ${enNameOf(x)}.`; }
+      };
+    });
+    applyCertPreview();
+  }
+  async function downloadCert(x) {
+    const name = enNameOf(x);
+    await document.fonts.load(`${certState.bold ? '700' : '400'} 100px '${certState.font}'`, name);
+    const canvas = document.createElement('canvas');
+    canvas.width = certImage.naturalWidth; canvas.height = certImage.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(certImage, 0, 0);
+    const px = canvas.width * certState.size / 1000;
+    ctx.font = `${certState.bold ? '700' : '400'} ${px}px '${certState.font}', serif`;
+    ctx.fillStyle = certState.color;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    try { ctx.letterSpacing = (canvas.width * certState.spacing / 10000) + 'px'; } catch (e) { /* متصفح قديم */ }
+    ctx.fillText(name, canvas.width * certState.x / 100, canvas.height * certState.y / 100);
+    const a = document.createElement('a');
+    a.download = `certificate-${x.student.code}-${name.replace(/\s+/g, '-')}.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  }
+
   initAuth();
 }
 
