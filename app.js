@@ -412,31 +412,27 @@ if (typeof document !== 'undefined') {
     }
   }
   function renderTaskChips() {
-    const box = $('taskChips'); box.innerHTML = '';
-    const addChip = (value, label) => {
-      const c = el('button', 'chip' + (currentTask === value ? ' active' : ''), label);
-      c.type = 'button';
-      c.onclick = () => { currentTask = value; renderAll(); };
-      box.appendChild(c);
-    };
-    addChip('pre', 'Pre-diploma');
+    const box = $('taskChips');
+    const label = (t) => 'Task ' + t + (isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : '');
+    let html = `<option value="pre" ${currentTask === 'pre' ? 'selected' : ''}>Pre-diploma</option>`;
     if (showGroups) {
       TASK_GROUPS.forEach((g) => {
-        box.appendChild(el('div', 'group-label', g.label));
-        g.tasks.forEach((t) => addChip(t, 'Task ' + t + (isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : '')));
+        html += `<optgroup label="${g.label}">` + g.tasks.map((t) =>
+          `<option value="${t}" ${currentTask === t ? 'selected' : ''}>${label(t)}</option>`).join('') + '</optgroup>';
       });
     } else {
-      for (let t = 1; t <= 17; t++) addChip(t, 'Task ' + t + (isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : ''));
+      for (let t = 1; t <= 17; t++) html += `<option value="${t}" ${currentTask === t ? 'selected' : ''}>${label(t)}</option>`;
     }
+    box.innerHTML = html;
+    box.value = String(currentTask);
+    box.onchange = () => { currentTask = box.value === 'pre' ? 'pre' : Number(box.value); renderAll(); };
   }
   function renderStudentChips() {
-    const box = $('studentChips'); box.innerHTML = '';
-    filtered().forEach((s) => {
-      const c = el('button', 'chip' + (currentStudent === s.code ? ' active' : ''), s.code.replace('EDUR9', '') + ' — ' + s.name);
-      c.type = 'button';
-      c.onclick = () => { currentStudent = s.code; renderAll(); };
-      box.appendChild(c);
-    });
+    const box = $('studentChips');
+    box.innerHTML = filtered().map((st) =>
+      `<option value="${st.code}" ${currentStudent === st.code ? 'selected' : ''}>${st.code.replace(/EDUR\d+$/, '')} — ${st.name}</option>`).join('');
+    if (currentStudent) box.value = currentStudent;
+    box.onchange = () => { currentStudent = box.value; renderAll(); };
   }
   function renderList() {
     const list = $('list'); list.innerHTML = '';
@@ -543,15 +539,11 @@ if (typeof document !== 'undefined') {
     renderTaskChips();
   };
   $('searchInput').addEventListener('input', () => { if (mode === 'student') renderStudentChips(); renderList(); });
-  document.querySelectorAll('.filter-chip').forEach((btn) => {
-    btn.onclick = () => {
-      quickFilter = btn.dataset.filter;
-      document.querySelectorAll('.filter-chip').forEach((b) =>
-        b.classList.toggle('active', b === btn));
-      if (mode !== 'task') { mode = 'task'; }
-      renderAll();
-    };
-  });
+  $('quickFilter').onchange = () => {
+    quickFilter = $('quickFilter').value;
+    if (mode !== 'task') mode = 'task';
+    renderAll();
+  };
   $('refreshBtn').onclick = loadData;
 
   /* ---------- الدخول والصلاحيات ----------
@@ -1025,20 +1017,18 @@ if (typeof document !== 'undefined') {
     if ($('excludeChips')) {
       $('excludeChips').innerHTML = Array.from({length:17},(_,i)=>i+1).map(t => {
         const ex = excludedComps[t] ? [...excludedComps[t]] : [];
-        const mark = excludedLecs.has(t) ? '🚫 مستبعدة كلها ' : (ex.length ? `✂️ مستبعد منها ${ex.length} ` : '');
-        return `<button type="button" class="chip ${selectedLec===t?'active':''}" data-exclude="${t}">${mark}محاضرة ${t}</button>`;
+        const mark = excludedLecs.has(t) ? '🚫 مستبعدة كلها · ' : (ex.length ? `✂️ مستبعد منها ${ex.length} · ` : '');
+        return `<option value="${t}" ${selectedLec===t?'selected':''}>${mark}محاضرة ${t}${isCancelledTask(t)?' 🚫 ملغي':isOnlineTask(t)?' 🌐 أونلاين':''}</option>`;
       }).join('');
-      $('excludeChips').querySelectorAll('[data-exclude]').forEach(b => b.onclick = () => {
-        selectedLec = Number(b.dataset.exclude);
-        renderDashboard();
-      });
+      $('excludeChips').value = String(selectedLec);
+      $('excludeChips').onchange = () => { selectedLec = Number($('excludeChips').value); renderDashboard(); };
       const compLabels = { main:'📋 درجة التاسك', attendance:'✅ الحضور', feedback:'💬 الفيدباك', attitude:'⭐ السلوك Attitude', quiz:'📝 الكويز', bonus:'🎁 البونص' };
       const cur = excludedComps[selectedLec] || new Set();
       $('compChips').innerHTML =
-        `<button type="button" class="chip ${excludedLecs.has(selectedLec)?'active':''}" data-comp="all">${excludedLecs.has(selectedLec)?'🚫':'✂️'} استبعاد محاضرة ${selectedLec} كلها</button>` +
+        `<label class="comp-check ${excludedLecs.has(selectedLec)?'on':''}"><input type="checkbox" data-comp="all" ${excludedLecs.has(selectedLec)?'checked':''}> استبعاد محاضرة ${selectedLec} كلها</label>` +
         Object.keys(compLabels).map(k =>
-          `<button type="button" class="chip ${cur.has(k)?'active':''}" data-comp="${k}">${cur.has(k)?'🚫 مستبعد: ':''}${compLabels[k]}</button>`).join('');
-      $('compChips').querySelectorAll('[data-comp]').forEach(b => b.onclick = () => {
+          `<label class="comp-check ${cur.has(k)?'on':''}"><input type="checkbox" data-comp="${k}" ${cur.has(k)?'checked':''}> استبعاد ${compLabels[k]}</label>`).join('');
+      $('compChips').querySelectorAll('[data-comp]').forEach(b => b.onchange = () => {
         const k = b.dataset.comp;
         if (k === 'all') {
           excludedLecs.has(selectedLec) ? excludedLecs.delete(selectedLec) : excludedLecs.add(selectedLec);
