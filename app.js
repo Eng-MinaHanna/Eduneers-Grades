@@ -1518,12 +1518,33 @@ if (typeof document !== 'undefined') {
       return out ? out.charAt(0).toUpperCase() + out.slice(1) : out;
     }).join(' ');
   }
+  /* أهلية الشهادة بس (مش متوسطات اللوحة/المتميزين):
+     الحضور على المحاضرات الأوفلاين غير الملغية داخل الحصر اللي اتاخد فيها
+     حضور فعلياً للجروب (طالب واحد على الأقل عنده قيمة حضور)، وبند الحضور
+     المستبعد بره المقام؛ غياب الطالب (فاضي) بصفر. الأونلاين ما يتحسبش أبداً.
+     التاسكات: main المسجل / محاضرات الحصر غير الملغية، والمحاضرة اللي بند
+     الـmain مستبعد منها بره البسط والمقام. مقام صفر = الشرط ناجح (100%). */
   function certEligibleList() {
-    return students.map(studentStats).map((x) => ({
-      ...x,
-      attPct: x.att === null ? 0 : Math.round(100 * x.att / 15),
-      taskPct: Math.round(100 * x.recorded / rangeCount()),
-    })).filter((x) => x.attPct >= certState.attMin && x.taskPct >= certState.taskMin)
+    const compExcluded = (t, key) => !!(excludedComps[t] && excludedComps[t].has(key));
+    const attLectures = [];
+    const taskLectures = [];
+    for (let t = 1; t <= 17; t++) {
+      if (!inRange(t) || isCancelledTask(t)) continue;
+      if (!compExcluded(t, 'main')) taskLectures.push(t);
+      if (!isOnlineTask(t) && !compExcluded(t, 'attendance') &&
+          students.some((st) => st.tasks[t].attendance !== '' && st.tasks[t].attendance != null)) {
+        attLectures.push(t);
+      }
+    }
+    return students.map(studentStats).map((x) => {
+      const attSum = attLectures.reduce((sum, t) => sum + (Number(x.student.tasks[t].attendance) || 0), 0);
+      const recordedMain = taskLectures.filter((t) => x.student.tasks[t].main !== '').length;
+      return {
+        ...x,
+        attPct: attLectures.length ? Math.round(100 * attSum / (15 * attLectures.length)) : 100,
+        taskPct: taskLectures.length ? Math.round(100 * recordedMain / taskLectures.length) : 100,
+      };
+    }).filter((x) => x.attPct >= certState.attMin && x.taskPct >= certState.taskMin)
       .sort((a, b) => b.total - a.total);
   }
   function enNameOf(x) {
