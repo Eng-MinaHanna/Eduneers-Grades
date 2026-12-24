@@ -1184,7 +1184,7 @@ if (typeof document !== 'undefined') {
       <div class="student-file-row">
         <b dir="ltr">${f.code}</b>
         <span class="file-status wait" data-code="${f.code}">لسه ما اتفحصش</span>
-        <a href="${f.fileUrl}" target="_blank" rel="noopener">فتح الملف ↗</a>
+        <a href="${f.fileUrl}">فتح الملف ↗</a>
         ${mayEdit ? `<button class="btn small ghost delete-student-file" data-code="${f.code}" type="button">حذف</button>` : ''}
       </div>`).join('')
       : '<p class="hint">لسه مفيش روابط ملفات فردية مسجلة للجروب ده.</p>';
