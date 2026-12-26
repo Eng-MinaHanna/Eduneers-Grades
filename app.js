@@ -1,11 +1,14 @@
 /* ترحيل جلسة قديمة للمفتاح المشترك */
 try {
+  const olds = ['eduneers_grades_session','eduneers_attendance_session','eduneers_session_token'];
   if (!localStorage.getItem('eduneers_shared_session')) {
-    for (const k of ['eduneers_grades_session','eduneers_attendance_session','eduneers_session_token']) {
+    for (const k of olds) {
       const v = localStorage.getItem(k);
       if (v) { localStorage.setItem('eduneers_shared_session', v); break; }
     }
   }
+  // مسح المفاتيح القديمة دايماً عشان ما ترجّعش جلسة بعد تسجيل الخروج
+  for (const k of olds) localStorage.removeItem(k);
 } catch (e) {}
 /* eduneers_session_migrate */
 
@@ -1298,7 +1301,7 @@ if (typeof document !== 'undefined') {
     }
     if (!gisReady) {
       google.accounts.id.initialize({
-        client_id: CFG.googleClientId, callback: onCredential, auto_select: true,
+        client_id: CFG.googleClientId, callback: onCredential, auto_select: false,
       });
       gisReady = true;
     }
@@ -1719,8 +1722,12 @@ if (typeof document !== 'undefined') {
 /* تزامن فوري للدخول والخروج بين المواقع التلاتة */
 window.addEventListener('storage', (e) => {
   if (e.key !== 'eduneers_shared_session') return;
-  const mine = localStorage.getItem('eduneers_shared_session');
-  if ((e.newValue || null) !== (mine || null)) location.reload();
-  else location.reload();
+  if ((e.oldValue || null) === (e.newValue || null)) return; // مفيش تغيير حقيقي
+  if (!e.newValue) {
+    // خروج من موقع تاني: امسح الكاش المحلي عشان ما يدخلش ببيانات قديمة
+    for (const k of ['eduneers_attendance_cache','eduneers_dashboard_cache','eduneers_grades_cache','eduneers_id_token_fallback'])
+      try { localStorage.removeItem(k); } catch (err) {}
+  }
+  location.reload();
 });
 /* eduneers_shared_session_sync */
