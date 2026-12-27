@@ -13,7 +13,11 @@ try {
 /* eduneers_session_migrate */
 
 /* شريط تحميل حقيقي بالحالة لحد ما يظهر تم */
-let loadTimer = null, loadPct = 0;
+let loadRaf = null, loadPct = 0, loadLast = 0;
+function loadFill(p) {
+  const f = document.getElementById('loadBarFill');
+  if (f) f.style.transform = 'scaleX(' + (p / 100) + ')';
+}
 function loadStart(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
@@ -21,28 +25,36 @@ function loadStart(text) {
   bar.classList.remove('done', 'fail');
   document.getElementById('loadBarText').textContent = '⏳ ' + text;
   loadPct = 8;
-  document.getElementById('loadBarFill').style.width = loadPct + '%';
-  clearInterval(loadTimer);
-  loadTimer = setInterval(() => {
-    loadPct = Math.min(90, loadPct + Math.max(1, (92 - loadPct) * 0.08));
-    document.getElementById('loadBarFill').style.width = loadPct + '%';
-  }, 220);
+  loadFill(loadPct);
+  cancelAnimationFrame(loadRaf);
+  loadLast = performance.now();
+  // requestAnimationFrame-synced (runs at the display refresh rate, e.g.
+  // 120Hz where available; no interval, no fps cap). Time-based easing so
+  // the speed is identical at 60Hz and 120Hz. Transform only, no layout.
+  const step = (now) => {
+    const dt = Math.min(100, now - loadLast);
+    loadLast = now;
+    loadPct = Math.min(90, loadPct + (92 - loadPct) * (1 - Math.pow(0.92, dt / 220)));
+    loadFill(loadPct);
+    if (loadPct < 90) loadRaf = requestAnimationFrame(step);
+  };
+  loadRaf = requestAnimationFrame(step);
 }
 function loadDone(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
-  clearInterval(loadTimer);
+  cancelAnimationFrame(loadRaf);
   bar.classList.add('done');
-  document.getElementById('loadBarFill').style.width = '100%';
+  loadFill(100);
   document.getElementById('loadBarText').textContent = '✅ تم — ' + text;
   setTimeout(() => { bar.hidden = true; }, 1800);
 }
 function loadFail(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
-  clearInterval(loadTimer);
+  cancelAnimationFrame(loadRaf);
   bar.classList.add('fail');
-  document.getElementById('loadBarFill').style.width = '100%';
+  loadFill(100);
   document.getElementById('loadBarText').textContent = '❗ ' + text;
   setTimeout(() => { bar.hidden = true; }, 3500);
 }
@@ -783,7 +795,68 @@ if (typeof document !== 'undefined') {
   $('studentNumberInput').addEventListener('input', () => {
     $('studentCodePreview').textContent = codePreview();
   });
-  function setMainTab(which) {
+  /* Android/browser back button: undo the last in-site tap instead of
+     leaving the site. Tab changes and the sidebar push a history
+     entry; back closes the overlay first, then returns to the previous tab.
+     The first entry is seeded with replaceState (and the restored tab
+     replaces it), so back at the initial state exits normally — no trap.
+     Auth/session/backend are untouched. */
+  let __backTab = 'grades';
+  let __backApplying = false;
+  function __backState(tab, overlay) { return { eduneersBack: 1, tab: tab, overlay: overlay || null }; }
+  function __backPush(tab, overlay) {
+    try {
+      const cur = history.state;
+      if (cur && cur.eduneersBack && cur.tab === tab && (cur.overlay || null) === (overlay || null)) return;
+      history.pushState(__backState(tab, overlay), '', location.href);
+    } catch (e) {}
+  }
+  function __backReplace(tab, overlay) {
+    try { history.replaceState(__backState(tab, overlay), '', location.href); } catch (e) {}
+  }
+  function __backTabChange(which, opts) {
+    const prev = __backTab;
+    __backTab = which;
+    if (__backApplying || (opts && opts.fromHistory)) return;
+    if (opts && opts.restore) { __backReplace(which, null); return; }
+    const cur = history.state;
+    const overlayOpen = !!(cur && cur.eduneersBack && cur.overlay);
+    if (which !== prev && !overlayOpen) __backPush(which, null);
+    else if (overlayOpen) __backReplace(which, null); // choosing from an overlay consumes its entry
+  }
+  function __backShowSidebar(open) {
+    const sb = document.getElementById('sidebar');
+    const ov = document.getElementById('sidebarOverlay');
+    if (sb) sb.hidden = !open;
+    if (ov) ov.hidden = !open;
+  }
+  function __backOpenSidebar() {
+    const sb = document.getElementById('sidebar');
+    if (!sb || !sb.hidden) return;
+    __backShowSidebar(true);
+    __backPush(__backTab, 'sidebar');
+  }
+  function __backCloseSidebar() {
+    const cur = history.state;
+    if (cur && cur.eduneersBack && cur.overlay === 'sidebar') history.back();
+    else __backShowSidebar(false);
+  }
+  window.addEventListener('popstate', (e) => {
+    const s = e.state;
+    __backApplying = true;
+    try {
+      if (s && s.eduneersBack) {
+        if (s.tab && s.tab !== __backTab) setMainTab(s.tab, { fromHistory: true });
+        __backShowSidebar(s.overlay === 'sidebar');
+      } else {
+        __backShowSidebar(false);
+      }
+    } finally { __backApplying = false; }
+  });
+  __backReplace(__backTab, null); // seed initial entry; back here exits the site
+  function setMainTab(which, opts) {
+    if (['grades', 'links', 'dashboard', 'tools', 'top', 'certs', 'announce'].indexOf(which) < 0) which = 'grades';
+    __backTabChange(which, opts);
     try { localStorage.setItem('eduneers_grades_tab', which); } catch (e) {}
     $('mainTabGrades').classList.toggle('active', which === 'grades');
     $('mainTabLinks').classList.toggle('active', which === 'links');
@@ -820,7 +893,7 @@ if (typeof document !== 'undefined') {
   setTimeout(() => {
     const saved = location.hash === '#tools' ? 'tools'
       : (localStorage.getItem('eduneers_grades_tab') || 'grades');
-    if (saved !== 'grades') setMainTab(saved);
+    if (saved !== 'grades') setMainTab(saved, { restore: true });
   }, 800);
 
   /* لوحة المتابعة: نظرة عامة، نسبة خطر، توزيع مستوى، وجدول تفاصيل */
@@ -1488,14 +1561,8 @@ if (typeof document !== 'undefined') {
   /* قائمة المنصة الجانبية */
   const menuBtn = document.getElementById('menuBtn');
   if (menuBtn) {
-    menuBtn.onclick = () => {
-      document.getElementById('sidebar').hidden = false;
-      document.getElementById('sidebarOverlay').hidden = false;
-    };
-    const closeSidebar = () => {
-      document.getElementById('sidebar').hidden = true;
-      document.getElementById('sidebarOverlay').hidden = true;
-    };
+    menuBtn.onclick = __backOpenSidebar;
+    const closeSidebar = __backCloseSidebar;
     document.getElementById('sidebarClose').onclick = closeSidebar;
     document.getElementById('sidebarOverlay').onclick = closeSidebar;
   }
