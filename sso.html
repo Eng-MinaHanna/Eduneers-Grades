@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تسجيل الدخول — Eduneers</title>
+<meta name="robots" content="noindex">
+<script>/* eduneers_sso_central: if this page itself receives #sso, capture + strip it. */
+(function () {
+  try {
+    var hash = location.hash ? location.hash.slice(1) : '';
+    if (!hash) return;
+    var parts = hash.split('&'), keep = [], tok = null;
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].indexOf('sso=') === 0) {
+        try { tok = decodeURIComponent(parts[i].slice(4)); } catch (e) { tok = parts[i].slice(4); }
+      } else if (parts[i]) keep.push(parts[i]);
+    }
+    if (tok) {
+      localStorage.setItem('eduneers_shared_session', tok);
+      history.replaceState(null, '', location.pathname + location.search +
+        (keep.length ? '#' + keep.join('&') : ''));
+    }
+  } catch (e) {}
+})();
+</script>
+<style>
+  body { font-family: system-ui, sans-serif; background: #0c1118; color: #e9eff5;
+         text-align: center; padding: 48px 20px; margin: 0; }
+  .card { max-width: 380px; margin: 0 auto; background: #141c28; border: 1px solid #243146;
+          border-radius: 16px; padding: 28px 22px; }
+  h1 { font-size: 20px; margin: 0 0 8px; }
+  p { color: #a9b8cc; line-height: 1.7; margin: 8px 0; }
+  #googleBtn { display: flex; justify-content: center; margin: 18px 0 6px; min-height: 44px; }
+  #error { color: #ff8a8a; }
+  a.back { color: #8ab8ff; display: inline-block; margin-top: 14px; }
+</style>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="config.js?v=42"></script>
+</head>
+<body>
+<div class="card">
+  <h1>🎓 Eduneers</h1>
+  <p id="status">جاري تسجيل الدخول…</p>
+  <div id="googleBtn" hidden></div>
+  <p id="error" hidden></p>
+  <a id="backLink" class="back" href="#" hidden>رجوع من غير تسجيل دخول</a>
+</div>
+<script>
+/* Central SSO handoff for the Eduneers Vercel sites (2026-12-28).
+   ?return=<url>  — validated against an exact origin allowlist; never an open redirect.
+   ?logout=1      — clears the central session copy, then returns.
+   No account data is shown here: only a generic status and the Google button. */
+(function () {
+  'use strict';
+  var SESSION_KEY = 'eduneers_shared_session';
+  var ALLOWED_ORIGINS = [
+    'https://eduneers-grades.vercel.app',
+    'https://eduneers-attendance.vercel.app',
+    'https://eduneers-owner.vercel.app',
+    'https://eduneers-dashboard.vercel.app',
+    'https://eduneers-dashboard-react.vercel.app',
+    'https://eduneers-tools.vercel.app',
+    'https://team-manager-responsibilities.vercel.app',
+    'https://eduneers-platform-mina-hannas-projects.vercel.app',
+    'https://eng-minahanna.github.io'
+  ];
+  var CFG = window.EDUNEERS_GRADES_CONFIG || {};
+  var params = new URLSearchParams(location.search);
+  var statusEl = document.getElementById('status');
+  var errorEl = document.getElementById('error');
+  var backEl = document.getElementById('backLink');
+
+  function validReturn() {
+    var raw = params.get('return');
+    if (!raw) return null;
+    try {
+      var u = new URL(raw);
+      if (u.protocol !== 'https:') return null;
+      if (ALLOWED_ORIGINS.indexOf(u.origin) === -1) return null;
+      return u;
+    } catch (e) { return null; }
+  }
+  var ret = validReturn();
+
+  function showError(msg) {
+    statusEl.hidden = true;
+    errorEl.textContent = msg;
+    errorEl.hidden = false;
+    if (ret) {
+      var back = new URL(ret.href);
+      back.hash = '';
+      back.searchParams.set('sso_tried', '1');
+      backEl.href = back.href;
+      backEl.hidden = false;
+    }
+  }
+  function goBackWithToken(token) {
+    var u = new URL(ret.href);
+    var h = u.hash ? u.hash.slice(1) : '';
+    h = h.split('&').filter(function (p) { return p && p.indexOf('sso=') !== 0; }).join('&');
+    u.hash = (h ? h + '&' : '') + 'sso=' + encodeURIComponent(token);
+    location.replace(u.href);
+  }
+  function clearCentral() {
+    for (var i = 0, keys = [SESSION_KEY, 'eduneers_attendance_cache', 'eduneers_dashboard_cache',
+      'eduneers_grades_cache', 'eduneers_id_token_fallback', 'gk-auth']; i < keys.length; i++) {
+      try { localStorage.removeItem(keys[i]); } catch (e) {}
+    }
+  }
+  function backend(action, payload) {
+    return fetch(CFG.backendUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(Object.assign({ action: action }, payload || {}))
+    }).then(function (res) { return res.json(); }).then(function (data) {
+      if (!data || !data.ok) {
+        var err = new Error((data && data.message) || 'حصل خطأ، جرّب تاني.');
+        err.code = data && data.error;
+        throw err;
+      }
+      return data;
+    });
+  }
+
+  if (!ret) {
+    showError('رابط الرجوع مش صالح. افتح الموقع اللي عايزه مباشرة وسجّل دخول من هناك.');
+    return;
+  }
+
+  if (params.get('logout') === '1') {
+    clearCentral();
+    try { sessionStorage.removeItem('eduneers_sso_tried'); } catch (e) {}
+    var back = new URL(ret.href);
+    back.hash = '';
+    back.searchParams.set('sso_tried', '1');
+    location.replace(back.href);
+    return;
+  }
+
+  function showGoogle() {
+    statusEl.textContent = 'سجّل دخول بحساب جوجل المسجل في المنظومة، وهنرجّعك مكانك على طول.';
+    var btn = document.getElementById('googleBtn');
+    btn.hidden = false;
+    (function init() {
+      if (!window.google || !google.accounts || !google.accounts.id) { setTimeout(init, 300); return; }
+      google.accounts.id.initialize({
+        client_id: CFG.googleClientId, auto_select: false,
+        callback: function (response) {
+          errorEl.hidden = true;
+          statusEl.textContent = 'جاري التحقق من حسابك…';
+          backend('login', { idToken: response.credential }).then(function (data) {
+            if (!data.sessionToken) throw new Error('ما وصلتش جلسة من السيرفر، جرّب تاني.');
+            try { localStorage.setItem(SESSION_KEY, data.sessionToken); } catch (e) {}
+            try { sessionStorage.removeItem('eduneers_sso_tried'); } catch (e) {}
+            goBackWithToken(data.sessionToken);
+          }).catch(function (e) {
+            statusEl.textContent = 'سجّل دخول بحساب جوجل المسجل في المنظومة، وهنرجّعك مكانك على طول.';
+            errorEl.textContent = e.message;
+            errorEl.hidden = false;
+            if (ret) {
+              var b = new URL(ret.href); b.hash = ''; b.searchParams.set('sso_tried', '1');
+              backEl.href = b.href; backEl.hidden = false;
+            }
+          });
+        }
+      });
+      google.accounts.id.renderButton(btn, {
+        theme: 'filled_blue', size: 'large', text: 'signin_with', locale: 'ar', width: 300
+      });
+    })();
+  }
+
+  var session = null;
+  try { session = localStorage.getItem(SESSION_KEY); } catch (e) {}
+  if (!session) { showGoogle(); return; }
+
+  /* Verify before handing off so a revoked central copy is cleared here
+     instead of bouncing the target through a forced sign-out. A network
+     failure still hands off; the target verifies on load either way. */
+  backend('me', { sessionToken: session }).then(function () {
+    goBackWithToken(session);
+  }).catch(function (e) {
+    if (e && ['unauthorized', 'not_registered', 'disabled'].indexOf(e.code) !== -1) {
+      clearCentral();
+      showGoogle();
+    } else {
+      goBackWithToken(session);
+    }
+  });
+})();
+</script>
+</body>
+</html>
