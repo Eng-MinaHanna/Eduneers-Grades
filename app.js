@@ -312,6 +312,10 @@ if (typeof document !== 'undefined') {
   }
 
   /* ---------- بناء الواجهة ---------- */
+  function escapeHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
@@ -444,14 +448,14 @@ if (typeof document !== 'undefined') {
         .sort((a, b) => sumOf(b, currentTask) - sumOf(a, currentTask)).slice(0, 5);
       topBox.innerHTML = top.map((s, i) => `
         <div class="top-risk-row"><span class="risk-rank">${i + 1}</span>
-          <span class="risk-name">${s.name}</span>
+          <span class="risk-name">${escapeHtml(s.name)}</span>
           <b class="risk-score">${sumOf(s, currentTask)}</b></div>`).join('')
         || '<p class="hint">لسه مفيش درجات في التاسك ده.</p>';
     }
     const risk = students.map(studentStats).filter((x) => x.reasons.length)
       .sort((a, b) => (a.avg ?? 999) - (b.avg ?? 999)).slice(0, 5);
     riskBox.innerHTML = risk.map((x) => `
-      <div class="top-risk-row"><span class="risk-name">${x.student.name}</span>
+      <div class="top-risk-row"><span class="risk-name">${escapeHtml(x.student.name)}</span>
         <b class="risk-avg">${x.avg === null ? '—' : x.avg.toFixed(0)}</b></div>`).join('')
       || '<p class="hint">مفيش طلاب محتاجين متابعة 🎉</p>';
   }
@@ -492,7 +496,7 @@ if (typeof document !== 'undefined') {
   function renderStudentChips() {
     const box = $('studentChips');
     box.innerHTML = filtered().map((st) =>
-      `<option value="${st.code}" ${currentStudent === st.code ? 'selected' : ''}>${st.code.replace(/EDUR\d+$/, '')} — ${st.name}</option>`).join('');
+      `<option value="${escapeHtml(st.code)}" ${currentStudent === st.code ? 'selected' : ''}>${escapeHtml(st.code.replace(/EDUR\d+$/, ''))} — ${escapeHtml(st.name)}</option>`).join('');
     if (currentStudent) box.value = currentStudent;
     box.onchange = () => { currentStudent = box.value; renderAll(); };
   }
@@ -662,6 +666,9 @@ if (typeof document !== 'undefined') {
   }
   function showView(name) {
     ['loginView', 'deniedView', 'appView'].forEach((v) => { $(v).hidden = v !== name; });
+    // روابط داشبورد المالك/إدارة المستخدمين للإدارة بس، مش للكوردينتور
+    const sideAdmin = $('sideAdminSection');
+    if (sideAdmin) sideAdmin.hidden = !isAdmin();
   }
 
   /* توكن الشيتات */
@@ -984,17 +991,21 @@ if (typeof document !== 'undefined') {
     $('bulkTask').innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
       `<option value="${t}">Task ${t}${isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : ''}</option>`).join('');
     $('announceForm').hidden = !(me && ['Owner', 'Team Manager'].includes(me.role));
+    // الـCadre Manager متابعة بس: أدوات الحفظ الجماعي مقفولة عنده في الواجهة والسيرفر.
+    ['bulkGridBtn', 'bulkBtn', 'pasteSaveBtn', 'pastePreviewBtn'].forEach((id) => {
+      if ($(id)) $(id).disabled = !canEdit();
+    });
     renderBulkGrid();
     try {
       const out = await backend('listAnnouncements');
       $('announceList').innerHTML = (out.announcements || []).length
         ? out.announcements.map((a) =>
-          `<div class="audit-row">📣 ${a.message}<div class="hint">${a.createdBy}</div></div>`).join('')
+          `<div class="audit-row">📣 ${escapeHtml(a.message)}<div class="hint">${escapeHtml(a.createdBy)}</div></div>`).join('')
         : '<p class="hint">مفيش إعلانات.</p>';
     } catch (e) { $('announceList').innerHTML = '<p class="hint">مش قادر أجيب الإعلانات دلوقتي.</p>'; }
     const rows = [];
     for (let t = 1; t <= 17; t++) {
-      const vals = students.filter((st) => st.tasks[t].main !== '')
+      const vals = isCancelledTask(t) ? [] : students.filter((st) => st.tasks[t].main !== '')
         .map((st) => taskSum(st.tasks[t], isOnlineTask(t), t));
       rows.push({ t, n: vals.length,
         avg: vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null,
@@ -1015,8 +1026,8 @@ if (typeof document !== 'undefined') {
          <div class="cert-logo">⚡ Eduneers</div>
          <h3>شهادة تقدير</h3>
          <p>تُمنح هذه الشهادة إلى</p>
-         <div class="cert-name">${x.student.name}</div>
-         <p>${x.student.code} · Group ${currentGroup ? currentGroup.letter : ''}</p>
+         <div class="cert-name">${escapeHtml(x.student.name)}</div>
+         <p>${escapeHtml(x.student.code)} · Group ${currentGroup ? escapeHtml(currentGroup.letter) : ''}</p>
          <p>لتميّزه وحصوله على المركز ${i + 1} بمجموع كلي ${x.total.toFixed(0)}</p>
        </div>`).join('') || '<p class="hint">لسه مفيش درجات كفاية للشهادات.</p>';
   }
@@ -1024,19 +1035,29 @@ if (typeof document !== 'undefined') {
     const component = $('bulkComponent').value;
     const task = Number($('bulkTask').value || 1);
     $('bulkGrid').innerHTML = students.map((st) =>
-      `<label class="bulk-student"><span>${st.name}<small>${st.code}</small></span>
-       <input type="number" min="0" step="any" data-code="${st.code}"
-         value="${st.tasks[task][component] ?? ''}"></label>`).join('')
+      `<label class="bulk-student"><span>${escapeHtml(st.name)}<small>${escapeHtml(st.code)}</small></span>
+       <input type="number" min="0" step="any" data-code="${escapeHtml(st.code)}" ${canEdit() ? '' : 'disabled'}
+         value="${escapeHtml(st.tasks[task][component] ?? '')}"></label>`).join('')
       || '<p class="hint">مفيش طلاب محملين.</p>';
   }
   $('bulkComponent').onchange = renderBulkGrid;
   $('bulkTask').onchange = renderBulkGrid;
   $('bulkGridBtn').onclick = async () => {
     const status = $('bulkGridStatus'); status.hidden = false;
+    // ابعت اللي اتغيّر بس: خانة فاضية ما اتلمستش ما تمسحش قيمة
+    // اتسجلت في الشيت بعد ما الصفحة حملت (حضور كادر مثلاً).
+    const taskNow = Number($('bulkTask').value), compNow = $('bulkComponent').value;
     const values = {};
     document.querySelectorAll('#bulkGrid input[data-code]').forEach((input) => {
-      values[input.dataset.code] = input.value === '' ? '' : Number(input.value);
+      const st = students.find((x) => x.code === input.dataset.code);
+      const before = st ? st.tasks[taskNow][compNow] : '';
+      const now = input.value === '' ? '' : Number(input.value);
+      if (String(before ?? '') !== String(now)) values[input.dataset.code] = now;
     });
+    if (!Object.keys(values).length) {
+      status.textContent = 'مفيش تغييرات تتحفظ.';
+      return;
+    }
     status.textContent = '⏳ بنحفظ درجات كل الطلاب…';
     try {
       const out = await backend('bulkSetValues', {
@@ -1069,9 +1090,9 @@ if (typeof document !== 'undefined') {
         ? `<p class="error">❗ عدد الأكواد ${codesCount} وعدد الدرجات ${gradesCount}، لازم يبقوا قد بعض.</p>` : '') +
       '<div class="details-wrap"><table class="details-table"><thead><tr><th>#</th><th>الكود الملصوق</th>' +
       '<th>الطالب</th><th>الدرجة</th></tr></thead><tbody>' +
-      rows.map((r, i) => `<tr><td>${i + 1}</td><td>${r.raw}</td>` +
-        `<td>${r.student ? r.student.name + ' (' + r.student.code + ')' : '❗ مش معروف'}</td>` +
-        `<td>${r.grade ?? '❗ مفيش درجة'}</td></tr>`).join('') +
+      rows.map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.raw)}</td>` +
+        `<td>${r.student ? escapeHtml(r.student.name) + ' (' + escapeHtml(r.student.code) + ')' : '❗ مش معروف'}</td>` +
+        `<td>${escapeHtml(r.grade ?? '❗ مفيش درجة')}</td></tr>`).join('') +
       '</tbody></table></div>';
     return rows;
   }
@@ -1085,6 +1106,20 @@ if (typeof document !== 'undefined') {
     const unknown = rows.filter((r) => !r.student);
     if (unknown.length) {
       status.textContent = '❗ أكواد مش معروفة: ' + unknown.map((r) => r.raw).join('، ');
+      return;
+    }
+    const seen = new Set(), dupes = [];
+    rows.forEach((r) => {
+      if (seen.has(r.student.code)) dupes.push(r.student.code);
+      seen.add(r.student.code);
+    });
+    if (dupes.length) {
+      status.textContent = '❗ أكواد مكررة في اللصق: ' + [...new Set(dupes)].join('، ') + ' — شيل التكرار الأول.';
+      return;
+    }
+    const badGrade = rows.filter((r) => r.grade === undefined || r.grade === '' || Number.isNaN(Number(r.grade)));
+    if (badGrade.length) {
+      status.textContent = '❗ درجات مش أرقام عند: ' + badGrade.map((r) => r.student.code).join('، ');
       return;
     }
     const values = {};
@@ -1201,7 +1236,7 @@ if (typeof document !== 'undefined') {
     $('atRiskList').innerHTML = atRisk.length ? atRisk.slice(0, 10).map((x, i) => `
       <div class="top-risk-row">
         <span class="risk-rank">${i + 1}</span>
-        <span class="risk-name">${x.student.name}</span>
+        <span class="risk-name">${escapeHtml(x.student.name)}</span>
         <b class="risk-score">${x.avg === null ? '—' : x.avg.toFixed(0)}</b>
       </div>`).join('')
       : '<p class="hint">مفيش طلاب معرضين للخطر حالياً 🎉</p>';
@@ -1252,8 +1287,8 @@ if (typeof document !== 'undefined') {
     $('topStudents').innerHTML = distinguished.map((x, i) => `
       <div class="top-student ${i < 3 ? 'podium' : ''}">
         <div class="top-student-rank">${medals[i] || (i + 1)}</div>
-        <div class="top-student-name">${x.student.name}</div>
-        <div class="code" dir="ltr">${x.student.code}</div>
+        <div class="top-student-name">${escapeHtml(x.student.name)}</div>
+        <div class="code" dir="ltr">${escapeHtml(x.student.code)}</div>
         <div class="top-student-avg">${x.total.toFixed(0)}</div><div class="hint">المجموع الكلي</div>
         <div class="hint">حضور ${x.att === null ? '—' : Math.round(100 * x.att / 15) + '%'} · ${x.recorded}/${rangeCount()} تاسك</div>
       </div>`).join('') || '<p class="hint">لسه مفيش درجات مرصودة.</p>';
@@ -1267,11 +1302,11 @@ if (typeof document !== 'undefined') {
        </tr></thead><tbody>` +
       stats.slice().sort((a, b) => (a.avg ?? 999) - (b.avg ?? 999)).map((x) => `
         <tr class="${x.reasons.length ? 'row-risk' : ''}">
-          <td dir="ltr">${x.student.code}</td>
-          <td class="td-name">${x.student.name}</td>
+          <td dir="ltr">${escapeHtml(x.student.code)}</td>
+          <td class="td-name">${escapeHtml(x.student.name)}</td>
           <td>${x.avg === null ? '—' : x.avg.toFixed(1)}</td>
           <td>${x.att === null ? '—' : Math.round(100 * x.att / 15) + '%'}</td>
-          <td>${x.recorded} / 17</td>
+          <td>${x.recorded} / ${rangeCount()}</td>
           <td>${x.level}</td>
           <td>${flag(x.reasons.includes('درجات قليلة'), 'درجات قليلة')}</td>
           <td>${flag(x.reasons.includes('حضور قليل'), 'حضور قليل')}</td>
@@ -1305,10 +1340,10 @@ if (typeof document !== 'undefined') {
     $('studentFileForm').hidden = !mayEdit;
     $('studentFilesList').innerHTML = files.length ? files.map((f) => `
       <div class="student-file-row">
-        <b dir="ltr">${f.code}</b>
-        <span class="file-status wait" data-code="${f.code}">لسه ما اتفحصش</span>
-        <a href="${f.fileUrl}">فتح الملف ↗</a>
-        ${mayEdit ? `<button class="btn small ghost delete-student-file" data-code="${f.code}" type="button">حذف</button>` : ''}
+        <b dir="ltr">${escapeHtml(f.code)}</b>
+        <span class="file-status wait" data-code="${escapeHtml(f.code)}">لسه ما اتفحصش</span>
+        <a href="${escapeHtml(f.fileUrl)}">فتح الملف ↗</a>
+        ${mayEdit ? `<button class="btn small ghost delete-student-file" data-code="${escapeHtml(f.code)}" type="button">حذف</button>` : ''}
       </div>`).join('')
       : '<p class="hint">لسه مفيش روابط ملفات فردية مسجلة للجروب ده.</p>';
     document.querySelectorAll('.delete-student-file').forEach((btn) => {
@@ -1394,6 +1429,8 @@ if (typeof document !== 'undefined') {
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(CACHE_KEY);
     localStorage.removeItem(AUTH_KEY);
+    for (const k of ['eduneers_attendance_cache', 'eduneers_dashboard_cache', 'eduneers_id_token_fallback'])
+      try { localStorage.removeItem(k); } catch (e) {}
     $('logoutBtn').hidden = true;
     $('refreshBtn').hidden = true;
     $('userEmail').hidden = true;
@@ -1500,7 +1537,7 @@ if (typeof document !== 'undefined') {
       const list = (out.notifications || []).filter((n) => n && n.message);
       if (!list.length) { $('notifBar').hidden = true; return; }
       $('notifList').innerHTML = list.map((n) =>
-        '<p class="notif-item">🔔 ' + n.message + '</p>').join('');
+        '<p class="notif-item">🔔 ' + escapeHtml(n.message) + '</p>').join('');
       $('notifBar').hidden = false;
     } catch (e) { /* نسخة Backend قديمة، من غير إشعارات */ }
   }
@@ -1777,9 +1814,9 @@ if (typeof document !== 'undefined') {
     if (list.length && certPreviewName === 'Student Name') certPreviewName = enNameOf(list[0]);
     $('certEligible').innerHTML = list.length ? list.map((x) => `
       <div class="cert-eligible-row">
-        <span>${x.student.name}<small class="hint"> ${x.student.code} · حضور ${x.attPct}% · تاسكات ${x.taskPct}%</small></span>
-        <input dir="ltr" data-en-name="${x.student.code}" value="${enNameOf(x).replace(/"/g, '&quot;')}" aria-label="الاسم بالإنجليزي">
-        <button class="btn small" type="button" data-gen-cert="${x.student.code}">⬇️ شهادته</button>
+        <span>${escapeHtml(x.student.name)}<small class="hint"> ${escapeHtml(x.student.code)} · حضور ${x.attPct}% · تاسكات ${x.taskPct}%</small></span>
+        <input dir="ltr" data-en-name="${escapeHtml(x.student.code)}" value="${escapeHtml(enNameOf(x))}" aria-label="الاسم بالإنجليزي">
+        <button class="btn small" type="button" data-gen-cert="${escapeHtml(x.student.code)}">⬇️ شهادته</button>
       </div>`).join('')
       : '<p class="hint">مفيش متدرب عدّى نسب الحضور والتاسكات دي لسه.</p>';
     $('certEligible').querySelectorAll('[data-en-name]').forEach((input) => {
