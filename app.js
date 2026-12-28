@@ -59,7 +59,7 @@ function toggleSharedTheme() {
 
 
 /* شريط تحميل حقيقي بالحالة لحد ما يظهر تم */
-let loadRaf = null, loadPct = 0, loadLast = 0, loadActive = 0;
+let loadRaf = null, loadPct = 0, loadLast = 0, loadActive = 0, loadGen = 0, loadFailText = null;
 function loadFill(p) {
   const f = document.getElementById('loadBarFill');
   if (f) f.style.transform = 'scaleX(' + (p / 100) + ')';
@@ -67,7 +67,7 @@ function loadFill(p) {
 function loadStart(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
-  loadActive++;
+  loadActive++; loadGen++;
   bar.hidden = false;
   bar.classList.remove('done', 'fail');
   document.getElementById('loadBarText').textContent = '⏳ ' + text;
@@ -92,21 +92,25 @@ function loadDone(text) {
   if (!bar) return;
   loadActive = Math.max(0, loadActive - 1);
   if (loadActive > 0) return; // لسه في طلبات شغالة، ما نظهرش تم بدري
+  if (loadFailText) { const f = loadFailText; loadFailText = null; loadActive = 1; loadFail(f); return; }
   cancelAnimationFrame(loadRaf);
   bar.classList.add('done');
   loadFill(100);
   document.getElementById('loadBarText').textContent = '✅ تم — ' + text;
-  setTimeout(() => { bar.hidden = true; }, 1800);
+  const gen = loadGen;
+  setTimeout(() => { if (gen === loadGen && loadActive === 0) bar.hidden = true; }, 1800);
 }
 function loadFail(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
-  loadActive = 0;
+  loadActive = Math.max(0, loadActive - 1);
+  if (loadActive > 0) { loadFailText = text; return; }
   cancelAnimationFrame(loadRaf);
   bar.classList.add('fail');
   loadFill(100);
   document.getElementById('loadBarText').textContent = '❗ ' + text;
-  setTimeout(() => { bar.hidden = true; }, 3500);
+  const gen = loadGen;
+  setTimeout(() => { if (gen === loadGen && loadActive === 0) bar.hidden = true; }, 3500);
 }
 const LOAD_LABELS = {
   login: 'تسجيل الدخول', me: 'التأكد من حسابك', listUsers: 'تحميل المستخدمين',
@@ -222,7 +226,7 @@ if (typeof document !== 'undefined') {
   const isAdmin = () => me && ADMIN_ROLES.includes(me.role);
   const saveTimers = {}, saveSeq = {};
 
-  applySharedTheme(eduneersTheme() || 'light', false);
+  applySharedTheme(eduneersTheme() || 'dark', false);
   $('themeBtn').onclick = toggleSharedTheme;
 
   function showError(el, msg) { el.textContent = msg; el.hidden = !msg; }
@@ -240,10 +244,11 @@ if (typeof document !== 'undefined') {
     if (!res.ok) throw new Error(apiErrorText(res.status));
     return res.json();
   }
-  async function loadData() {
+  async function loadData(userTap) {
     if (!currentGroup || !currentGroup.sheetId) return;
     if (!accessToken) { $('authorizeBar').hidden = false; return; }
     $('loading').hidden = false; showError($('appError'), '');
+    if (userTap === true) loadStart('تحميل الدرجات…');
     try {
       const data = await sheetsFetch(
         currentGroup.sheetId + '/values/' + encodeURIComponent("'grade sheet'!A1:AE1000"));
@@ -251,11 +256,13 @@ if (typeof document !== 'undefined') {
       if (!students.length) throw new Error('ما لقيناش طلاب في الشيت ده. اتأكد إن الرابط لشيت الجروب الصح وإن حسابك له صلاحية عليه.');
       if (!students.some((x) => x.code === currentStudent)) currentStudent = students[0].code;
       renderAll(); updateEmptyState(); writeOnlineConfigToSheet();
+      if (userTap === true) loadDone('تحميل الدرجات');
     } catch (e) {
+      if (userTap === true) loadFail('تحميل الدرجات: ' + e.message);
       updateEmptyState();
       showError($('appError'), e.message + ' ');
       const b = document.createElement('button');
-      b.className = 'btn small'; b.textContent = 'إعادة المحاولة'; b.onclick = loadData;
+      b.className = 'btn small'; b.textContent = 'إعادة المحاولة'; b.onclick = () => loadData(true);
       $('appError').appendChild(b);
     } finally { $('loading').hidden = true; }
   }
@@ -491,14 +498,14 @@ if (typeof document !== 'undefined') {
     }
     box.innerHTML = html;
     box.value = String(currentTask);
-    box.onchange = () => { currentTask = box.value === 'pre' ? 'pre' : Number(box.value); renderAll(); };
+    box.onchange = () => { currentTask = box.value === 'pre' ? 'pre' : Number(box.value); renderAll(); if (window.__pushGradesSel) window.__pushGradesSel(); };
   }
   function renderStudentChips() {
     const box = $('studentChips');
     box.innerHTML = filtered().map((st) =>
       `<option value="${escapeHtml(st.code)}" ${currentStudent === st.code ? 'selected' : ''}>${escapeHtml(st.code.replace(/EDUR\d+$/, ''))} — ${escapeHtml(st.name)}</option>`).join('');
     if (currentStudent) box.value = currentStudent;
-    box.onchange = () => { currentStudent = box.value; renderAll(); };
+    box.onchange = () => { currentStudent = box.value; renderAll(); if (window.__pushGradesSel) window.__pushGradesSel(); };
   }
   function renderList() {
     const list = $('list'); list.innerHTML = '';
@@ -597,8 +604,8 @@ if (typeof document !== 'undefined') {
       });
     } catch (e) { /* الموقع شغال من السجل، والشيت يتظبط بعدين */ }
   }
-  $('modeTask').onclick = () => { mode = 'task'; renderAll(); };
-  $('modeStudent').onclick = () => { mode = 'student'; renderAll(); };
+  $('modeTask').onclick = () => { if (mode !== 'task') { mode = 'task'; renderAll(); if (window.__pushGradesSel) window.__pushGradesSel(); } };
+  $('modeStudent').onclick = () => { if (mode !== 'student') { mode = 'student'; renderAll(); if (window.__pushGradesSel) window.__pushGradesSel(); } };
   $('toggleGroups').onclick = () => {
     showGroups = !showGroups;
     $('toggleGroups').textContent = showGroups ? 'إخفاء المجموعات' : 'إظهار المجموعات';
@@ -609,8 +616,9 @@ if (typeof document !== 'undefined') {
     quickFilter = $('quickFilter').value;
     if (mode !== 'task') mode = 'task';
     renderAll();
+    if (window.__pushGradesSel) window.__pushGradesSel();
   };
-  $('refreshBtn').onclick = loadData;
+  $('refreshBtn').onclick = () => loadData(true);
 
   /* ---------- الدخول والصلاحيات ----------
      الهوية من Backend المنظومة (جلسة دائمة لحد الخروج اليدوي)،
@@ -797,7 +805,7 @@ if (typeof document !== 'undefined') {
     saveCache();
     renderGroupBar();
     loadStudentFiles();
-    if (currentGroup && currentGroup.sheetId) loadData();
+    if (currentGroup && currentGroup.sheetId) loadData(true);
   };
   $('testSyncBtn').onclick = async () => {
     const url = $('syncUrlInput').value.trim() || (currentGroup && currentGroup.syncUrl) || '';
@@ -857,7 +865,7 @@ if (typeof document !== 'undefined') {
      Auth/session/backend are untouched. */
   let __backTab = 'grades';
   let __backApplying = false;
-  function __backState(tab, overlay) { return { eduneersBack: 1, tab: tab, overlay: overlay || null }; }
+  function __backState(tab, overlay, sel) { return { eduneersBack: 1, tab: tab, overlay: overlay || null, sel: sel || null }; }
   function __backPush(tab, overlay) {
     try {
       const cur = history.state;
@@ -901,6 +909,8 @@ if (typeof document !== 'undefined') {
     try {
       if (s && s.eduneersBack) {
         if (s.tab && s.tab !== __backTab) setMainTab(s.tab, { fromHistory: true });
+        if (s.sel) { mode = s.sel.mode; currentTask = s.sel.task; currentStudent = s.sel.student;
+          quickFilter = s.sel.filter; $('quickFilter').value = quickFilter; renderAll(); }
         __backShowSidebar(s.overlay === 'sidebar');
       } else {
         __backShowSidebar(false);
@@ -908,6 +918,10 @@ if (typeof document !== 'undefined') {
     } finally { __backApplying = false; }
   });
   __backReplace(__backTab, null); // seed initial entry; back here exits the site
+  window.__pushGradesSel = function () {
+    try { history.pushState(__backState(__backTab, null,
+      { mode: mode, task: currentTask, student: currentStudent, filter: quickFilter }), '', location.href); } catch (e) {}
+  };
   function setMainTab(which, opts) {
     if (['grades', 'links', 'dashboard', 'tools', 'top', 'certs', 'announce'].indexOf(which) < 0) which = 'grades';
     __backTabChange(which, opts);
@@ -932,10 +946,10 @@ if (typeof document !== 'undefined') {
       loadStudentFiles().then(() => validateAllStudentFiles());
     }
     if (which === 'dashboard') renderDashboard();
-    if (which === 'tools') renderTools();
+    if (which === 'tools') renderTools(which);
     if (which === 'top') renderDashboard();
-    if (which === 'certs') renderTools();
-    if (which === 'announce') renderTools();
+    if (which === 'certs') renderTools(which);
+    if (which === 'announce') renderTools(which);
   }
   $('mainTabGrades').onclick = () => setMainTab('grades');
   $('mainTabLinks').onclick = () => setMainTab('links');
@@ -987,7 +1001,7 @@ if (typeof document !== 'undefined') {
     const total = recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task), r.task), 0);
     return { student: st, recorded: recorded.length, missing: rangeCount() - recorded.length, avg, total, att, reasons, level };
   }
-  async function renderTools() {
+  async function renderTools(which) {
     $('bulkTask').innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
       `<option value="${t}">Task ${t}${isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : ''}</option>`).join('');
     $('announceForm').hidden = !(me && ['Owner', 'Team Manager'].includes(me.role));
@@ -997,7 +1011,7 @@ if (typeof document !== 'undefined') {
     });
     renderBulkGrid();
     try {
-      const out = await backend('listAnnouncements');
+      const out = await backend('listAnnouncements', {}, null, { silent: which !== 'announce' });
       $('announceList').innerHTML = (out.announcements || []).length
         ? out.announcements.map((a) =>
           `<div class="audit-row">📣 ${escapeHtml(a.message)}<div class="hint">${escapeHtml(a.createdBy)}</div></div>`).join('')
