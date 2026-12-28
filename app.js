@@ -11,9 +11,55 @@ try {
   for (const k of olds) localStorage.removeItem(k);
 } catch (e) {}
 /* eduneers_session_migrate */
+/* ثيم موحّد + روابط على نفس الاستضافة (audit 2026-12-28):
+   على Vercel الروابط تفضل Vercel (جلسة منفصلة لكل دومين)، وعلى GitHub
+   تفضل GitHub (جلسة مشتركة نفس الـorigin). نفس التاب دايماً. */
+(function () {
+  try {
+    if (/\.vercel\.app$/.test(location.hostname)) {
+      var map = { 'Eduneers-Owner': 'https://eduneers-owner.vercel.app/',
+                  'Eduneers-Grades': 'https://eduneers-grades.vercel.app/',
+                  'Eduneers-Attendance': 'https://eduneers-attendance.vercel.app/' };
+      document.querySelectorAll('a[href*="eng-minahanna.github.io/Eduneers-"]').forEach(function (a) {
+        for (var k in map) if (a.href.indexOf('/' + k + '/') !== -1) {
+          a.href = map[k] + (a.hash || ''); break;
+        }
+      });
+    }
+  } catch (e) {}
+})();
+function eduneersTheme() {
+  try {
+    return localStorage.getItem('eduneers_theme') ||
+      localStorage.getItem('eduneers_owner_theme') ||
+      localStorage.getItem('gk-theme') || null;
+  } catch (e) { return null; }
+}
+function applySharedTheme(theme, save) {
+  var dark = theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+  if (document.body) {
+    document.body.classList.toggle('dark', dark);
+    document.body.classList.toggle('dark-mode', dark);
+  }
+  var btn = document.getElementById('themeBtn');
+  if (btn) btn.textContent = dark ? '☀️' : '🌙';
+  if (save) {
+    try {
+      localStorage.setItem('eduneers_theme', dark ? 'dark' : 'light');
+      localStorage.setItem('eduneers_owner_theme', dark ? 'dark' : 'light');
+      localStorage.setItem('gk-theme', dark ? 'dark' : 'light');
+    } catch (e) {}
+  }
+}
+function toggleSharedTheme() {
+  applySharedTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
+}
+
 
 /* شريط تحميل حقيقي بالحالة لحد ما يظهر تم */
-let loadRaf = null, loadPct = 0, loadLast = 0;
+let loadRaf = null, loadPct = 0, loadLast = 0, loadActive = 0;
 function loadFill(p) {
   const f = document.getElementById('loadBarFill');
   if (f) f.style.transform = 'scaleX(' + (p / 100) + ')';
@@ -21,6 +67,7 @@ function loadFill(p) {
 function loadStart(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
+  loadActive++;
   bar.hidden = false;
   bar.classList.remove('done', 'fail');
   document.getElementById('loadBarText').textContent = '⏳ ' + text;
@@ -43,6 +90,8 @@ function loadStart(text) {
 function loadDone(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
+  loadActive = Math.max(0, loadActive - 1);
+  if (loadActive > 0) return; // لسه في طلبات شغالة، ما نظهرش تم بدري
   cancelAnimationFrame(loadRaf);
   bar.classList.add('done');
   loadFill(100);
@@ -52,6 +101,7 @@ function loadDone(text) {
 function loadFail(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
+  loadActive = 0;
   cancelAnimationFrame(loadRaf);
   bar.classList.add('fail');
   loadFill(100);
@@ -168,15 +218,12 @@ if (typeof document !== 'undefined') {
   const canEdit = () => me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
   function isOnlineTask(task) { return onlineTasks.includes(task); }
   function isCancelledTask(task) { return cancelledTasks.includes(task); }
-  function sumOf(student, task) { return taskSum(student.tasks[task], isOnlineTask(task)); }
+  function sumOf(student, task) { return taskSum(student.tasks[task], isOnlineTask(task), task); }
   const isAdmin = () => me && ADMIN_ROLES.includes(me.role);
   const saveTimers = {}, saveSeq = {};
 
-  if (localStorage.getItem('gk-theme') === 'dark') document.body.classList.add('dark');
-  $('themeBtn').onclick = () => {
-    document.body.classList.toggle('dark');
-    localStorage.setItem('gk-theme', document.body.classList.contains('dark') ? 'dark' : 'light');
-  };
+  applySharedTheme(eduneersTheme() || 'light', false);
+  $('themeBtn').onclick = toggleSharedTheme;
 
   function showError(el, msg) { el.textContent = msg; el.hidden = !msg; }
   function apiErrorText(status) {
@@ -572,15 +619,15 @@ if (typeof document !== 'undefined') {
   let refreshTimer = null;
 
 
-  async function backend(action, payload = {}, idToken = null) {
+  async function backend(action, payload = {}, idToken = null, opts = {}) {
   const label = LOAD_LABELS[action] || action;
-  loadStart(label + '…');
+  if (!opts.silent) loadStart(label + '…');
   try {
     const out = await backendRaw(action, payload, idToken);
-    loadDone(label);
+    if (!opts.silent) loadDone(label);
     return out;
   } catch (e) {
-    loadFail(label + ': ' + e.message);
+    if (!opts.silent) loadFail(label + ': ' + e.message);
     throw e;
   }
   }
@@ -1236,7 +1283,7 @@ if (typeof document !== 'undefined') {
   async function loadStudentFiles() {
     if (!currentGroup || !sessionToken) return;
     try {
-      const data = await backend('listStudentFiles', { letter: currentGroup.letter });
+      const data = await backend('listStudentFiles', { letter: currentGroup.letter }, null, { silent: true });
       studentFilesMap = {};
       data.files.forEach((f) => { studentFilesMap[f.code] = f.fileId; });
       renderStudentFiles(data.files);
@@ -1323,7 +1370,7 @@ if (typeof document !== 'undefined') {
     document.body.classList.add('wide');
     showView('appView');
     if (isAdmin()) {
-      try { groups = (await backend('listGroups')).groups; }
+      try { groups = (await backend('listGroups', {}, null, { silent: true })).groups; }
       catch (e) { if (isAccountGone(e)) { forceOut(); return; } showError($('appError'), e.message); }
       const last = localStorage.getItem(LAST_GROUP_KEY);
       currentGroup = groups.find((g) => g.letter === last)
@@ -1343,8 +1390,10 @@ if (typeof document !== 'undefined') {
 
   function forceOut(message) {
     sessionToken = null; me = null; groups = []; currentGroup = null; students = [];
+    accessToken = null; clearTimeout(refreshTimer);
     localStorage.removeItem(SESSION_KEY);
     localStorage.removeItem(CACHE_KEY);
+    localStorage.removeItem(AUTH_KEY);
     $('logoutBtn').hidden = true;
     $('refreshBtn').hidden = true;
     $('userEmail').hidden = true;
@@ -1425,7 +1474,7 @@ if (typeof document !== 'undefined') {
       $('loginStatus').hidden = false;
     }
     try {
-      const data = await backend('me');
+      const data = await backend('me', {}, null, { silent: true });
       $('loginStatus').hidden = true;
       await afterLogin(data);
     } catch (e) {
@@ -1447,7 +1496,7 @@ if (typeof document !== 'undefined') {
   /* ---------- إشعارات وتصدير وإنشاء جروب جديد ---------- */
   async function loadNotifications() {
     try {
-      const out = await backend('listNotifications');
+      const out = await backend('listNotifications', {}, null, { silent: true });
       const list = (out.notifications || []).filter((n) => n && n.message);
       if (!list.length) { $('notifBar').hidden = true; return; }
       $('notifList').innerHTML = list.map((n) =>
@@ -1457,7 +1506,7 @@ if (typeof document !== 'undefined') {
   }
   $('notifRead').onclick = async () => {
     $('notifBar').hidden = true;
-    try { await backend('markNotificationsRead'); } catch (e) { /* عادي */ }
+    try { await backend('markNotificationsRead', {}, null, { silent: true }); } catch (e) { /* عادي */ }
   };
 
   async function createSpreadsheet(title, sheetTitles) {
@@ -1792,7 +1841,7 @@ window.addEventListener('storage', (e) => {
   if ((e.oldValue || null) === (e.newValue || null)) return; // مفيش تغيير حقيقي
   if (!e.newValue) {
     // خروج من موقع تاني: امسح الكاش المحلي عشان ما يدخلش ببيانات قديمة
-    for (const k of ['eduneers_attendance_cache','eduneers_dashboard_cache','eduneers_grades_cache','eduneers_id_token_fallback'])
+    for (const k of ['eduneers_attendance_cache','eduneers_dashboard_cache','eduneers_grades_cache','eduneers_id_token_fallback','gk-auth'])
       try { localStorage.removeItem(k); } catch (err) {}
   }
   location.reload();
