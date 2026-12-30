@@ -1014,6 +1014,12 @@ if (typeof document !== 'undefined') {
     $('mainTabTop').classList.toggle('active', which === 'top');
     $('mainTabCerts').classList.toggle('active', which === 'certs');
     $('mainTabAnnounce').classList.toggle('active', which === 'announce');
+    [['mainTabGrades','grades'],['mainTabLinks','links'],['mainTabDashboard','dashboard'],
+     ['mainTabTools','tools'],['mainTabTop','top'],['mainTabCerts','certs'],
+     ['mainTabAnnounce','announce']].forEach(([id, name]) =>
+      $(id).setAttribute('aria-selected', which === name ? 'true' : 'false'));
+    $('sidebar').hidden = true;
+    $('sidebarOverlay').hidden = true;
     $('gradesPane').hidden = which !== 'grades';
     $('linksPane').hidden = which !== 'links';
     $('dashboardPane').hidden = which !== 'dashboard';
