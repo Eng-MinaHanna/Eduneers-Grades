@@ -16,13 +16,24 @@ try {
    تفضل GitHub (جلسة مشتركة نفس الـorigin). نفس التاب دايماً. */
 (function () {
   try {
+    /* Host-aware sibling links (2026-12-30): the HTML carries the GitHub
+       URLs; on a Vercel host every sibling link is rewritten to its Vercel
+       twin, so a page never shows links to the other host. Ordered pairs:
+       subpaths (platform/react) must match before their parent repo. */
     if (/\.vercel\.app$/.test(location.hostname)) {
-      var map = { 'Eduneers-Owner': 'https://eduneers-owner.vercel.app/',
-                  'Eduneers-Grades': 'https://eduneers-grades.vercel.app/',
-                  'Eduneers-Attendance': 'https://eduneers-attendance.vercel.app/' };
-      document.querySelectorAll('a[href*="eng-minahanna.github.io/Eduneers-"]').forEach(function (a) {
-        for (var k in map) if (a.href.indexOf('/' + k + '/') !== -1) {
-          a.href = map[k] + (a.hash || ''); break;
+      var pairs = [
+        ['eng-minahanna.github.io/Eduneers-Dashboard/platform/', 'eduneers-platform-mina-hannas-projects.vercel.app/'],
+        ['eng-minahanna.github.io/Eduneers-Dashboard/react/', 'eduneers-dashboard-react.vercel.app/'],
+        ['eng-minahanna.github.io/Eduneers-Dashboard/', 'eduneers-dashboard.vercel.app/'],
+        ['eng-minahanna.github.io/Eduneers-Owner/', 'eduneers-owner.vercel.app/'],
+        ['eng-minahanna.github.io/Eduneers-Grades/', 'eduneers-grades.vercel.app/'],
+        ['eng-minahanna.github.io/Eduneers-Attendance/', 'eduneers-attendance.vercel.app/'],
+        ['eng-minahanna.github.io/Eduneers-Tools/', 'eduneers-tools.vercel.app/'],
+        ['eng-minahanna.github.io/Team-Manager-Responsibilities/', 'team-manager-responsibilities.vercel.app/']
+      ];
+      document.querySelectorAll('a[href*="eng-minahanna.github.io/"]').forEach(function (a) {
+        for (var i = 0; i < pairs.length; i++) {
+          if (a.href.indexOf(pairs[i][0]) !== -1) { a.href = a.href.replace(pairs[i][0], pairs[i][1]); break; }
         }
       });
     }
@@ -57,21 +68,18 @@ function toggleSharedTheme() {
   applySharedTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
 }
 
-/* روابط Vercel في القائمة الجانبية حسب الدور (2026-12-28):
-   Cadre = الحضور بس، Coordinator = الدرجات + الحضور، وأدوار الإدارة
-   (Owner / CO-Founder / Team Manager / Cadre Manager) = الكل.
-   قبل معرفة الدور القسم مخفي تماماً، ونفس التاب دايماً (من غير target). */
+/* روابط المنظومة في القائمة الجانبية حسب الدور (2026-12-30):
+   قسم واحد host-aware (GitHub على GitHub وVercel على Vercel، من غير
+   روابط للاستضافة التانية). الحضور/الدرجات/المالك في أقسامهم فوق
+   بنفس التقييد بالدور؛ القسم ده للإدارة بس (منصة/داشبورد/أدوات/
+   Team Manager). قبل معرفة الدور مخفي، ونفس التاب دايماً. */
 function applySidebarRole(role) {
   var admin = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'].indexOf(role) !== -1;
-  var allowed = admin
-    ? ['platform', 'dashboard', 'dashboard-react', 'grades', 'attendance', 'owner', 'tools', 'team-manager']
-    : role === 'Coordinator' ? ['grades', 'attendance']
-    : role === 'Cadre' ? ['attendance'] : [];
-  var section = document.getElementById('sideVercelSection');
+  var section = document.getElementById('sideSystemSection');
   if (section) {
-    section.hidden = allowed.length === 0;
-    section.querySelectorAll('[data-vercel-link]').forEach(function (a) {
-      a.hidden = allowed.indexOf(a.getAttribute('data-vercel-link')) === -1;
+    section.hidden = !admin;
+    section.querySelectorAll('[data-sibling-link]').forEach(function (a) {
+      a.hidden = !admin;
       try { a.classList.toggle('side-current', new URL(a.href).hostname === location.hostname); } catch (e) {}
     });
   }
@@ -338,6 +346,10 @@ if (typeof document !== 'undefined') {
       if (!students.length) throw new Error('ما لقيناش طلاب في الشيت ده. اتأكد إن الرابط لشيت الجروب الصح وإن حسابك له صلاحية عليه.');
       if (!students.some((x) => x.code === currentStudent)) currentStudent = students[0].code;
       renderAll(); updateEmptyState(); writeOnlineConfigToSheet();
+      /* المتابعة/المتميزين: لو التاب مفتوح (أو رجع من آخر تاب محفوظ قبل
+         ما البيانات توصل) لازم يترسم تاني بالبيانات الجديدة، وإلا يفضل
+         فاضي/أصفار لحد ما تدوس التاب من جديد. */
+      if (!$('dashboardPane').hidden || !$('topPane').hidden) renderDashboard();
       if (userTap === true) loadDone('تحميل الدرجات');
     } catch (e) {
       if (userTap === true) loadFail('تحميل الدرجات: ' + e.message);
@@ -756,7 +768,7 @@ if (typeof document !== 'undefined') {
   }
   function showView(name) {
     ['loginView', 'deniedView', 'appView'].forEach((v) => { $(v).hidden = v !== name; });
-    // أقسام القائمة الجانبية + روابط Vercel حسب الدور (الكادر/الكوردينتور/الإدارة)
+    // أقسام القائمة الجانبية + روابط المنظومة حسب الدور (الكادر/الكوردينتور/الإدارة)
     applySidebarRole(me ? me.role : null);
   }
 
@@ -1302,6 +1314,14 @@ if (typeof document !== 'undefined') {
         (excludedLecs.size ? ` · مستبعد: ${[...excludedLecs].sort((a,b)=>a-b).join('، ')}` : ' · مفيش محاضرات مستبعدة') +
         ` · المجموع والمتوسط والمتميزين محسوبين على ${rangeCount()} محاضرة.` +
         (Object.keys(excludedComps).length ? ` · استبعاد بنود: ${Object.entries(excludedComps).map(([t,set])=>`محاضرة ${t} (${[...set].join('، ')})`).join(' · ')}` : '');
+    }
+    if (!students.length) {
+      $('kpiGrid').innerHTML = '<p class="hint">لسه مفيش بيانات طلاب محملة للجروب ده.</p>';
+      $('riskGauge').innerHTML = ''; $('riskCount').innerHTML = '';
+      $('atRiskList').innerHTML = ''; $('levelChart').innerHTML = '';
+      $('taskChart').innerHTML = ''; $('reasonChart').innerHTML = '';
+      $('detailsTable').innerHTML = ''; $('topStudents').innerHTML = '';
+      return;
     }
     const stats = students.map(studentStats);
     const withAvg = stats.filter((x) => x.avg !== null);
