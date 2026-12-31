@@ -286,9 +286,35 @@ function parseStudents(values) {
   }
   return students;
 }
+/* شكل A/B/C: تاب Sheet1 وكل طالب صف واحد — Pre في E-G ودرجة التاسك
+   الأساسية بس في I-R ثم T-W ثم Y-AA. مفيش أعمدة حضور/فيدباك/كويز في
+   الشيت ده، فالبنود دي بتفضل فاضية ومقفولة في الواجهة بدل ما تتكتب
+   في خلايا غلط أو الموقع يقول مفيش طلاب. */
+const ROW_TASK_COLS = [8,9,10,11,12,13,14,15,16,17,19,20,21,22,24,25,26];
+function parseStudentsRow(values) {
+  const students = [];
+  const cell = (r, c) => (values[r] && values[r][c] !== undefined ? values[r][c] : '');
+  for (let r = 0; r < values.length; r++) {
+    const code = String(cell(r, 1) || '').trim();
+    if (!/^[A-Za-z]\d+EDUR\d+$/i.test(code)) continue;
+    const tasks = {};
+    for (let task = 1; task <= 17; task++) {
+      tasks[task] = { main: numOrBlank(cell(r, ROW_TASK_COLS[task - 1])),
+        attendance: '', feedback: '', attitude: '', quiz: '', bonus: '' };
+    }
+    students.push({ code, name: String(cell(r, 0) || '').trim(), row: r + 1,
+      pre: [numOrBlank(cell(r, 4)), numOrBlank(cell(r, 5)), numOrBlank(cell(r, 6))], tasks });
+  }
+  return students;
+}
 /* نطاق وقيم الحفظ في الشيت الجماعي لطالب/تاسك */
-function savePayload(student, task, spreadsheetId) {
+function savePayload(student, task, spreadsheetId, layout) {
   const t = student.tasks[task];
+  if (layout === 'row') {
+    return { spreadsheetId,
+      range: `'Sheet1'!${colLetter(ROW_TASK_COLS[task - 1])}${student.row}`,
+      values: [[t.main]] };
+  }
   const col = TASK_COLS[task];
   return {
     spreadsheetId,
@@ -297,7 +323,7 @@ function savePayload(student, task, spreadsheetId) {
   };
 }
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { parseStudents, savePayload, attitudeCombined, taskSum, TASK_COLS };
+  module.exports = { parseStudents, parseStudentsRow, savePayload, attitudeCombined, taskSum, TASK_COLS, ROW_TASK_COLS };
 }
 
 /* ---------- واجهة المتصفح ---------- */
@@ -307,6 +333,7 @@ if (typeof document !== 'undefined') {
   let students = [], mode = 'task', currentTask = 1, currentStudent = null, showGroups = false, quickFilter = 'all';
   let me = null, groups = [], currentGroup = null, sessionToken = null, onlineTasks = [], cancelledTasks = [];
   let studentFilesMap = {};
+  let sheetLayout = 'block'; // 'block' = grade sheet (K) | 'row' = Sheet1 (A/B/C)
   const ADMIN_ROLES = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'];
   const WRITE_ROLES = ['Owner', 'CO-Founder', 'Team Manager'];
   const canEdit = () => me && (WRITE_ROLES.includes(me.role) || me.role === 'Coordinator');
@@ -331,7 +358,7 @@ if (typeof document !== 'undefined') {
       ...options,
       headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
     });
-    if (!res.ok) throw new Error(apiErrorText(res.status));
+    if (!res.ok) { const err = new Error(apiErrorText(res.status)); err.status = res.status; throw err; }
     return res.json();
   }
   async function loadData(userTap) {
@@ -340,10 +367,26 @@ if (typeof document !== 'undefined') {
     $('loading').hidden = false; showError($('appError'), '');
     if (userTap === true) loadStart('تحميل الدرجات…');
     try {
-      const data = await sheetsFetch(
-        currentGroup.sheetId + '/values/' + encodeURIComponent("'grade sheet'!A1:AE1000"));
-      students = parseStudents(data.values || []);
-      if (!students.length) throw new Error('ما لقيناش طلاب في الشيت ده. اتأكد إن الرابط لشيت الجروب الصح وإن حسابك له صلاحية عليه.');
+      let loaded = null;
+      try {
+        const data = await sheetsFetch(
+          currentGroup.sheetId + '/values/' + encodeURIComponent("'grade sheet'!A1:AE1000"));
+        const parsed = parseStudents(data.values || []);
+        if (parsed.length) loaded = { layout: 'block', parsed };
+      } catch (e) {
+        // 401/403 مشكلة صلاحية حساب، مش شكل شيت: ما نغطيهاش بمحاولة تانية.
+        if (e.status === 401 || e.status === 403) throw e;
+      }
+      if (!loaded) {
+        // جروبات A/B/C شيتها Sheet1 صف واحد لكل طالب، ومفيهاش grade sheet.
+        const data = await sheetsFetch(
+          currentGroup.sheetId + '/values/' + encodeURIComponent("'Sheet1'!A1:AA1000"));
+        const parsed = parseStudentsRow(data.values || []);
+        if (parsed.length) loaded = { layout: 'row', parsed };
+      }
+      if (!loaded) throw new Error('ما لقيناش طلاب في الشيت ده. اتأكد إن الرابط لشيت الجروب الصح وإن حسابك له صلاحية عليه.');
+      sheetLayout = loaded.layout;
+      students = loaded.parsed;
       if (!students.some((x) => x.code === currentStudent)) currentStudent = students[0].code;
       renderAll(); updateEmptyState(); writeOnlineConfigToSheet();
       /* المتابعة/المتميزين: لو التاب مفتوح (أو رجع من آخر تاب محفوظ قبل
@@ -352,6 +395,13 @@ if (typeof document !== 'undefined') {
       if (!$('dashboardPane').hidden || !$('topPane').hidden) renderDashboard();
       if (userTap === true) loadDone('تحميل الدرجات');
     } catch (e) {
+      if (e.status === 401 || e.status === 403) {
+        // توكن منتهي أو بتاع حساب تاني: امسحه واظهر زر السماح من جديد
+        // بدل ما المستخدم يفضل واقف قدام خطأ صلاحية من غير طريق.
+        accessToken = null;
+        try { localStorage.removeItem(AUTH_KEY); } catch (err) {}
+        $('authorizeBar').hidden = false;
+      }
       if (userTap === true) loadFail('تحميل الدرجات: ' + e.message);
       updateEmptyState();
       showError($('appError'), e.message + ' ');
@@ -369,7 +419,7 @@ if (typeof document !== 'undefined') {
     const seq = (saveSeq[key] = (saveSeq[key] || 0) + 1);
     stateEl.textContent = '⏳ بيحفظ…'; stateEl.className = 'save-state saving';
     try {
-      await writeRange(savePayload(student, task, currentGroup.sheetId));
+      await writeRange(savePayload(student, task, currentGroup.sheetId, sheetLayout));
       // ننده على الشيت نفسه يزامن الطالب للفردي فورياً
       let syncNote = currentGroup.syncUrl ? ''
         : ' في الجماعي بس — رابط المزامنة الفورية مش مربوط، افتح إعدادات الشيت واربطه';
@@ -435,6 +485,11 @@ if (typeof document !== 'undefined') {
       input.value = t[f.key] === '' ? '' : t[f.key];
       input.dataset.key = f.key;
       if (!canEdit()) input.disabled = true;
+      if (sheetLayout === 'row' && f.key !== 'main') {
+        input.disabled = true;
+        input.placeholder = 'مش في شيت الجروب';
+        box.querySelector('label').textContent = f.label + ' (مش موجود في شيت الصف الواحد)';
+      }
       if (isOnlineTask(task) || isCancelledTask(task)) {
         input.disabled = true;
         if (f.key === 'attendance') {
@@ -510,7 +565,9 @@ if (typeof document !== 'undefined') {
         saveTimers[student.code + ':pre'] = setTimeout(async () => {
           try {
             await writeRange({ spreadsheetId: currentGroup.sheetId,
-              range: `'grade sheet'!C${student.row}:E${student.row}`,
+              range: sheetLayout === 'row'
+                ? `'Sheet1'!E${student.row}:G${student.row}`
+                : `'grade sheet'!C${student.row}:E${student.row}`,
               values: [[student.pre[0], student.pre[1], student.pre[2]]] });
             state.textContent = '✓ اتحفظ في الجماعي'; state.className = 'save-state saved';
             if (currentGroup.syncUrl) {
@@ -792,7 +849,13 @@ if (typeof document !== 'undefined') {
     refreshTimer = setTimeout(() => { ensureSheetsToken(false); }, delay);
   }
   function ensureSheetsToken(interactive) {
-    const saved = storedAuth();
+    let saved = storedAuth();
+    // توكن محفوظ من حساب جوجل تاني (جهاز مشترك/تبديل حساب) هيجيب 403
+    // أو بيانات حساب غير صاحب الدخول: ارفضه واطلب سماح جديد.
+    if (saved && me && saved.email && saved.email.toLowerCase() !== String(me.email || '').toLowerCase()) {
+      try { localStorage.removeItem(AUTH_KEY); } catch (e) {}
+      accessToken = null; saved = null;
+    }
     if (accessToken && saved && saved.expiresAt > Date.now() + 30000) {
       return Promise.resolve(true);
     }
@@ -801,7 +864,18 @@ if (typeof document !== 'undefined') {
       scheduleSilentRefresh();
       return Promise.resolve(true);
     }
-    if (!tokenClient) return Promise.resolve(false);
+    if (!tokenClient) {
+      // مكتبة جوجل لسه بتحمل: استنى لحد ما تجهز بدل ما نقول مفيش سماح.
+      return new Promise((resolve) => {
+        let tries = 0;
+        const wait = () => {
+          if (tokenClient) { ensureSheetsToken(interactive).then(resolve); return; }
+          if (++tries > 30) { resolve(false); return; }
+          setTimeout(wait, 300);
+        };
+        wait();
+      });
+    }
     return new Promise((resolve) => {
       tokenWaiters.push(resolve);
       tokenClient.requestAccessToken(interactive
@@ -927,6 +1001,17 @@ if (typeof document !== 'undefined') {
   $('sheetSetupForm').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     showError($('sheetSetupError'), '');
+    const sheetUrlIn = $('sheetUrlInput').value.trim();
+    const syncUrlIn = $('syncUrlInput').value.trim();
+    if (sheetUrlIn && !/\/spreadsheets\/d\/[A-Za-z0-9_-]+/.test(sheetUrlIn) &&
+        !/^[A-Za-z0-9_-]{20,}$/.test(sheetUrlIn)) {
+      showError($('sheetSetupError'), 'ده مش رابط Google Sheets. الصق رابط الشيت الجماعي نفسه (فيه /spreadsheets/d/)، مش رابط فولدر ولا رابط مزامنة.');
+      return;
+    }
+    if (syncUrlIn && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(syncUrlIn)) {
+      showError($('sheetSetupError'), 'رابط المزامنة مش شكل Web App. لازم ينتهي بـ /exec.');
+      return;
+    }
     try {
       const data = await backend('setGroupSheet', {
         letter: currentGroup.letter,
@@ -1100,6 +1185,28 @@ if (typeof document !== 'undefined') {
     const total = recorded.reduce((sum, r) => sum + taskSum(r.data, isOnlineTask(r.task), r.task), 0);
     return { student: st, recorded: recorded.length, missing: rangeCount() - recorded.length, avg, total, att, reasons, level };
   }
+  async function bulkWrite(values, task, component) {
+    if (sheetLayout !== 'row') {
+      const out = await backend('bulkSetValues', {
+        group: currentGroup.letter, task, component, values,
+      });
+      return out.count;
+    }
+    if (component !== 'main') {
+      throw new Error('شيت الجروب ده صف واحد لكل طالب ومفيهوش عمود للبند ده — المتاح فيه درجة التاسك الأساسية بس.');
+    }
+    if (!accessToken) throw new Error('دوس «السماح بالوصول للشيتات» الأول عشان الحفظ يوصل للشيت.');
+    const col = colLetter(ROW_TASK_COLS[task - 1]);
+    const data = Object.keys(values).map((code) => {
+      const st = students.find((x) => x.code === code);
+      return st ? { range: `'Sheet1'!${col}${st.row}`, values: [[values[code]]] } : null;
+    }).filter(Boolean);
+    await sheetsFetch(currentGroup.sheetId + '/values:batchUpdate', {
+      method: 'POST',
+      body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data }),
+    });
+    return data.length;
+  }
   async function renderTools(which) {
     $('bulkTask').innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
       `<option value="${t}">Task ${t}${isCancelledTask(t) ? ' 🚫 ملغي' : isOnlineTask(t) ? ' 🌐 أونلاين' : ''}</option>`).join('');
@@ -1173,11 +1280,8 @@ if (typeof document !== 'undefined') {
     }
     status.textContent = '⏳ بنحفظ درجات كل الطلاب…';
     try {
-      const out = await backend('bulkSetValues', {
-        group: currentGroup.letter, task: Number($('bulkTask').value),
-        component: $('bulkComponent').value, values,
-      });
-      status.textContent = '✅ اتحفظت درجات ' + out.count + ' طالب في الشيت الجماعي، والمزامنة هتوصلها للفردي.';
+      const count = await bulkWrite(values, Number($('bulkTask').value), $('bulkComponent').value);
+      status.textContent = '✅ اتحفظت درجات ' + count + ' طالب في الشيت الجماعي، والمزامنة هتوصلها للفردي.';
       await loadData();
       renderBulkGrid();
     } catch (e) { status.textContent = '❗ ' + e.message; }
@@ -1239,11 +1343,8 @@ if (typeof document !== 'undefined') {
     rows.forEach((r) => { values[r.student.code] = Number(r.grade); });
     status.textContent = '⏳ بنحفظ الدرجات الملصوقة…';
     try {
-      const out = await backend('bulkSetValues', {
-        group: currentGroup.letter, task: Number($('bulkTask').value),
-        component: $('bulkComponent').value, values,
-      });
-      status.textContent = '✅ اتحفظت درجات ' + out.count + ' طالب بالترتيب اللي لصقته.';
+      const count = await bulkWrite(values, Number($('bulkTask').value), $('bulkComponent').value);
+      status.textContent = '✅ اتحفظت درجات ' + count + ' طالب بالترتيب اللي لصقته.';
       await loadData();
       renderBulkGrid();
     } catch (e) { status.textContent = '❗ ' + e.message; }
@@ -1260,11 +1361,19 @@ if (typeof document !== 'undefined') {
     if (!confirm('هيتسجل ' + value + ' لكل طلاب الجروب في Task ' + $('bulkTask').value + '، متأكد؟')) return;
     status.textContent = '⏳ بنطبق على كل الطلاب…';
     try {
-      const out = await backend('bulkSet', {
-        group: currentGroup.letter, task: Number($('bulkTask').value),
-        component: $('bulkComponent').value, value: Number(value),
-      });
-      status.textContent = '✅ اتسجلت لـ ' + out.count + ' طالب في الشيت الجماعي، والمزامنة هتوصلها للفردي.';
+      let count;
+      if (sheetLayout === 'row') {
+        const values = {};
+        students.forEach((st) => { values[st.code] = Number(value); });
+        count = await bulkWrite(values, Number($('bulkTask').value), $('bulkComponent').value);
+      } else {
+        const out = await backend('bulkSet', {
+          group: currentGroup.letter, task: Number($('bulkTask').value),
+          component: $('bulkComponent').value, value: Number(value),
+        });
+        count = out.count;
+      }
+      status.textContent = '✅ اتسجلت لـ ' + count + ' طالب في الشيت الجماعي، والمزامنة هتوصلها للفردي.';
       await loadData();
     } catch (e) { status.textContent = '❗ ' + e.message; }
   };
@@ -1651,9 +1760,16 @@ if (typeof document !== 'undefined') {
   }
 
   function initAuth() {
-    if (!window.google || !google.accounts) { setTimeout(initAuth, 300); return; }
-    initTokenClient();
+    // استرجاع الجلسة المحفوظة ما يستناش مكتبة جوجل: لو المكتبة بطيئة
+    // أو محجوبة، المستخدم المسجل يدخل بجلسته عادي، وزر الدخول وتوكن
+    // الشيتات يجهزوا أول ما المكتبة توصل.
     restoreOrLogin();
+    const waitGis = () => {
+      if (!window.google || !google.accounts) { setTimeout(waitGis, 300); return; }
+      if (!tokenClient) initTokenClient();
+      if (!me) initGoogleButton();
+    };
+    waitGis();
   }
   /* ---------- إشعارات وتصدير وإنشاء جروب جديد ---------- */
   async function loadNotifications() {
